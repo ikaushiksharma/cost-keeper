@@ -17,7 +17,7 @@ export async function parseTransactionMessage(
     existingCategories: string[],
     existingAccounts: string[] = []
 ): Promise<ParsedTransaction | null> {
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
+    const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' })
 
     // Get today's date in Indian timezone (IST, UTC+5:30)
     const todayISO = new Date().toLocaleDateString('en-CA', {
