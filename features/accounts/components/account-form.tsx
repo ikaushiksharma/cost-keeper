@@ -3,10 +3,12 @@ import { Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import type { z } from 'zod'
 
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -17,9 +19,10 @@ import { insertAccountSchema } from '@/db/schema'
 
 const formSchema = insertAccountSchema.pick({
     name: true,
+    excludeFromHome: true,
 })
 
-type FormValues = z.infer<typeof formSchema>
+export type FormValues = z.infer<typeof formSchema>
 
 type AccountFormProps = {
     id?: string
@@ -72,6 +75,31 @@ export const AccountForm = ({
                             </FormControl>
 
                             <FormMessage />
+                        </FormItem>
+                    )}
+                />
+
+                <FormField
+                    name="excludeFromHome"
+                    control={form.control}
+                    render={({ field }) => (
+                        <FormItem className="flex items-start gap-3 space-y-0">
+                            <FormControl>
+                                <Checkbox
+                                    className="mt-1"
+                                    disabled={disabled}
+                                    checked={field.value ?? false}
+                                    onCheckedChange={field.onChange}
+                                />
+                            </FormControl>
+                            <div className="space-y-1">
+                                <FormLabel>Exclude from homepage</FormLabel>
+                                <FormDescription>
+                                    Hide this account from homepage totals,
+                                    charts and filters. Its transactions stay
+                                    available in Transactions.
+                                </FormDescription>
+                            </div>
                         </FormItem>
                     )}
                 />

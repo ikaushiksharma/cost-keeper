@@ -15,6 +15,7 @@ import { z } from 'zod'
 export const accounts = pgTable('accounts', {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    excludeFromHome: boolean('exclude_from_home').notNull().default(false),
     userId: text('user_id').notNull(),
 })
 

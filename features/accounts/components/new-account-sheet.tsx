@@ -1,5 +1,3 @@
-import type { z } from 'zod'
-
 import {
     Sheet,
     SheetContent,
@@ -7,17 +5,10 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
-import { insertAccountSchema } from '@/db/schema'
 import { useCreateAccount } from '@/features/accounts/api/use-create-account'
 import { useNewAccount } from '@/features/accounts/hooks/use-new-account'
 
-import { AccountForm } from './account-form'
-
-const formSchema = insertAccountSchema.pick({
-    name: true,
-})
-
-type FormValues = z.infer<typeof formSchema>
+import { AccountForm, type FormValues } from './account-form'
 
 export const NewAccountSheet = () => {
     const { isOpen, onClose } = useNewAccount()
@@ -43,6 +34,7 @@ export const NewAccountSheet = () => {
                 <AccountForm
                     defaultValues={{
                         name: '',
+                        excludeFromHome: false,
                     }}
                     onSubmit={onSubmit}
                     disabled={mutation.isPending}

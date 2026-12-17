@@ -50,6 +50,13 @@
       "when": 1791238313462,
       "tag": "0006_goal_sort_order",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797538323329,
+      "tag": "0007_exclude_account_from_home",
+      "breakpoints": true
     }
   ]
 }

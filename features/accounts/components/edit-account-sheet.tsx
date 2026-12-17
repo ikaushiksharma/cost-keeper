@@ -1,5 +1,4 @@
 import { Loader2 } from 'lucide-react'
-import type { z } from 'zod'
 
 import {
     Sheet,
@@ -8,19 +7,12 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
-import { insertAccountSchema } from '@/db/schema'
 import { useEditAccount } from '@/features/accounts/api/use-edit-account'
 import { useDeleteAccount } from '@/features/accounts/api/use-delete-account'
 import { useGetAccount } from '@/features/accounts/api/use-get-account'
 import { useOpenAccount } from '@/features/accounts/hooks/use-open-account'
 import { useConfirm } from '@/hooks/use-confirm'
-import { AccountForm } from './account-form'
-
-const formSchema = insertAccountSchema.pick({
-    name: true,
-})
-
-type FormValues = z.infer<typeof formSchema>
+import { AccountForm, type FormValues } from './account-form'
 
 export const EditAccountSheet = () => {
     const { isOpen, onClose, id } = useOpenAccount()
@@ -47,9 +39,11 @@ export const EditAccountSheet = () => {
     const defaultValues = accountQuery.data
         ? {
               name: accountQuery.data.name,
+              excludeFromHome: accountQuery.data.excludeFromHome,
           }
         : {
               name: '',
+              excludeFromHome: false,
           }
 
     const onDelete = async () => {

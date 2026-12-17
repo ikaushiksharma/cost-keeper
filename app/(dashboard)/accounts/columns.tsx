@@ -40,6 +40,16 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'name',
+        cell: ({ row }) => (
+            <>
+                {row.original.name}
+                {row.original.excludeFromHome && (
+                    <span className="ml-2 text-xs text-muted-foreground">
+                        Excluded from homepage
+                    </span>
+                )}
+            </>
+        ),
         header: ({ column }) => <SortHeader column={column} label="Name" />,
     },
     {

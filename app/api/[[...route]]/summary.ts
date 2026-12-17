@@ -34,66 +34,29 @@ const app = new Hono().get(
             : defaultFrom
         const endDate = to ? parse(to, 'yyyy-MM-dd', new Date()) : defaultTo
 
-        // const periodLength = differenceInDays(endDate, startDate)
-        // const lastPeriodStart = subDays(startDate, periodLength)
-        // const lastPeriodEnd = subDays(endDate, periodLength)
+        const summaryFilter = and(
+            eq(accounts.userId, auth.userId),
+            eq(accounts.excludeFromHome, false),
+            accountId ? eq(transactions.accountId, accountId) : undefined,
+            isNull(transactions.goalId),
+            gte(transactions.date, startDate),
+            lte(transactions.date, endDate)
+        )
 
-        async function fetchFinancialData(
-            userId: string,
-            startDate: Date,
-            endDate: Date
-        ) {
-            return await db
-                .select({
-                    income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
+        const [currentPeriod] = await db
+            .select({
+                income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
+                    Number
+                ),
+                expenses:
+                    sql`SUM(CASE WHEN ${transactions.amount} < 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
                         Number
                     ),
-                    expenses:
-                        sql`SUM(CASE WHEN ${transactions.amount} < 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
-                            Number
-                        ),
-                    remaining: sum(transactions.amount).mapWith(Number),
-                })
-                .from(transactions)
-                .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-                .where(
-                    and(
-                        accountId
-                            ? eq(transactions.accountId, accountId)
-                            : undefined,
-                        eq(accounts.userId, userId),
-                        isNull(transactions.goalId),
-                        gte(transactions.date, startDate),
-                        lte(transactions.date, endDate)
-                    )
-                )
-        }
-
-        const [currentPeriod] = await fetchFinancialData(
-            auth.userId,
-            startDate,
-            endDate
-        )
-        // const [lastPeriod] = await fetchFinancialData(
-        //     auth.userId,
-        //     lastPeriodStart,
-        //     lastPeriodEnd
-        // )
-
-        // const incomeChange = calculatePercentageChange(
-        //     currentPeriod.income,
-        //     lastPeriod.income
-        // )
-
-        // const expensesChange = calculatePercentageChange(
-        //     currentPeriod.expenses,
-        //     lastPeriod.expenses
-        // )
-
-        // const remainingChange = calculatePercentageChange(
-        //     currentPeriod.remaining,
-        //     lastPeriod.remaining
-        // )
+                remaining: sum(transactions.amount).mapWith(Number),
+            })
+            .from(transactions)
+            .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+            .where(summaryFilter)
 
         const category = await db
             .select({
@@ -103,18 +66,7 @@ const app = new Hono().get(
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .innerJoin(categories, eq(transactions.categoryId, categories.id))
-            .where(
-                and(
-                    accountId
-                        ? eq(transactions.accountId, accountId)
-                        : undefined,
-                    eq(accounts.userId, auth.userId),
-                    isNull(transactions.goalId),
-                    lt(transactions.amount, 0),
-                    gte(transactions.date, startDate),
-                    lte(transactions.date, endDate)
-                )
-            )
+            .where(and(summaryFilter, lt(transactions.amount, 0)))
             .groupBy(categories.name)
             .orderBy(desc(sql`SUM(ABS(${transactions.amount}))`))
 
@@ -143,17 +95,7 @@ const app = new Hono().get(
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-            .where(
-                and(
-                    accountId
-                        ? eq(transactions.accountId, accountId)
-                        : undefined,
-                    eq(accounts.userId, auth.userId),
-                    isNull(transactions.goalId),
-                    gte(transactions.date, startDate),
-                    lte(transactions.date, endDate)
-                )
-            )
+            .where(summaryFilter)
             .groupBy(transactions.date)
             .orderBy(transactions.date)
 
@@ -161,11 +103,8 @@ const app = new Hono().get(
         return ctx.json({
             data: {
                 remainingAmount: currentPeriod.remaining,
-                // remainingChange,
                 incomeAmount: currentPeriod.income,
-                // incomeChange,
                 expensesAmount: currentPeriod.expenses,
-                // expensesChange,
                 categories: finalCategories,
                 days,
             },

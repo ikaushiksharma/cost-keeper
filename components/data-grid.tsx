@@ -1,5 +1,6 @@
 'use client'
 
+import { endOfMonth, format, getDaysInMonth, startOfMonth } from 'date-fns'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
@@ -36,6 +37,17 @@ export const DataGrid = () => {
     const from = searchParams.get('from') || undefined
     const dateRangeLabel = formatDateRange({ to, from })
 
+    const today = new Date()
+    const todayKey = format(today, 'yyyy-MM-dd')
+    const showMonth =
+        (!from || from === format(startOfMonth(today), 'yyyy-MM-dd')) &&
+        (!to ||
+            to === todayKey ||
+            to === format(endOfMonth(today), 'yyyy-MM-dd'))
+    const monthDays = getDaysInMonth(today)
+    const elapsedDays = today.getDate() - 1
+    const daysLeft = monthDays - elapsedDays
+
     if (isLoading) return <DataGridLoading />
 
     const income = data?.incomeAmount ?? 0
@@ -65,38 +77,64 @@ export const DataGrid = () => {
                 />
 
                 <div className="mt-6 space-y-2">
-                    {/* biome-ignore lint/a11y/useSemanticElements: native <meter> cannot be styled consistently across browsers. */}
-                    <div
-                        className="flex h-2 overflow-hidden rounded-full bg-brand-soft"
-                        role="meter"
-                        aria-label="Share of income spent"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={Math.min(spentPct, 100)}
-                    >
+                    <div className="relative">
+                        {/* biome-ignore lint/a11y/useSemanticElements: native <meter> cannot be styled consistently across browsers. */}
                         <div
-                            className={cn(
-                                'h-full rounded-full transition-[width] duration-700 ease-out',
-                                spentPct >= 100 ? 'bg-expense' : 'bg-foreground'
-                            )}
-                            style={{ width: `${spentShare * 100}%` }}
-                        />
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                        {income > 0 ? (
-                            <>
-                                <span className="font-medium text-foreground tabular-nums">
-                                    {spentPct}%
-                                </span>{' '}
-                                of income spent
-                                {spentPct > 100 && ', you are over budget'}
-                            </>
-                        ) : expenses > 0 ? (
-                            'No income recorded for this period yet.'
-                        ) : (
-                            'Nothing recorded for this period yet.'
+                            className="flex h-2 overflow-hidden rounded-full bg-brand-soft"
+                            role="meter"
+                            aria-label="Share of income spent"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={Math.min(spentPct, 100)}
+                        >
+                            <div
+                                className={cn(
+                                    'h-full rounded-full transition-[width] duration-700 ease-out',
+                                    spentPct >= 100
+                                        ? 'bg-expense'
+                                        : 'bg-foreground'
+                                )}
+                                style={{ width: `${spentShare * 100}%` }}
+                            />
+                        </div>
+                        {showMonth && (
+                            <span
+                                aria-hidden="true"
+                                className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-brand ring-2 ring-card"
+                                style={{
+                                    left: `${(elapsedDays / monthDays) * 100}%`,
+                                }}
+                            />
                         )}
-                    </p>
+                    </div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <p className="text-sm text-muted-foreground">
+                            {income > 0 ? (
+                                <>
+                                    <span className="font-medium text-foreground tabular-nums">
+                                        {spentPct}%
+                                    </span>{' '}
+                                    of income spent
+                                    {spentPct > 100 && ', you are over budget'}
+                                </>
+                            ) : expenses > 0 ? (
+                                'No income recorded for this period yet.'
+                            ) : (
+                                'Nothing recorded for this period yet.'
+                            )}
+                        </p>
+                        {showMonth && (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-brand tabular-nums">
+                                <span
+                                    aria-hidden="true"
+                                    className="h-3 w-0.5 rounded-full bg-brand"
+                                />
+                                Today · {daysLeft}{' '}
+                                {daysLeft === 1 ? 'day' : 'days'} left in{' '}
+                                {format(today, 'MMMM')}
+                            </p>
+                        )}
+                    </div>
                 </div>
             </Card>
 

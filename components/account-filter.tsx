@@ -46,6 +46,12 @@ export const AccountFilter = () => {
     }
 
     const { data: accounts, isLoading: isLoadingAccounts } = useGetAccounts()
+    const visibleAccounts =
+        pathname === '/'
+            ? accounts?.filter((account) => !account.excludeFromHome)
+            : accounts
+    const hasExclusions = visibleAccounts?.length !== accounts?.length
+
     return (
         <Select
             value={accountId}
@@ -61,9 +67,20 @@ export const AccountFilter = () => {
             </SelectTrigger>
 
             <SelectContent>
-                <SelectItem value="all">All accounts</SelectItem>
+                <SelectItem value="all">
+                    {hasExclusions ? 'Included accounts' : 'All accounts'}
+                </SelectItem>
+                {accountId !== 'all' &&
+                    visibleAccounts &&
+                    !visibleAccounts.some(
+                        (account) => account.id === accountId
+                    ) && (
+                        <SelectItem value={accountId} disabled>
+                            Account unavailable
+                        </SelectItem>
+                    )}
 
-                {accounts?.map((account) => (
+                {visibleAccounts?.map((account) => (
                     <SelectItem key={account.id} value={account.id}>
                         {account.name}
                     </SelectItem>
