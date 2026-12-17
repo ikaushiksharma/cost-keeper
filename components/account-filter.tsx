@@ -19,7 +19,7 @@ export const AccountFilter = () => {
     const router = useRouter()
     const searchParams = useSearchParams()
 
-    const { isLoading: isLoadingSummary } = useGetSummary()
+    const { data: summary, isLoading: isLoadingSummary } = useGetSummary()
 
     const accountId = searchParams.get('accountId') || 'all'
     const from = searchParams.get('from') || ''
@@ -48,7 +48,11 @@ export const AccountFilter = () => {
     const { data: accounts, isLoading: isLoadingAccounts } = useGetAccounts()
     const visibleAccounts =
         pathname === '/'
-            ? accounts?.filter((account) => !account.excludeFromHome)
+            ? accounts?.filter(
+                  (account) =>
+                      !account.excludeFromHome &&
+                      !summary?.goalOnlyAccountIds.includes(account.id)
+              )
             : accounts
     const hasExclusions = visibleAccounts?.length !== accounts?.length
 

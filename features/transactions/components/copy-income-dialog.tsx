@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { Badge } from '@/components/ui/badge'
+import { badgeVariants } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -29,7 +29,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBulkCreateTransactions } from '@/features/transactions/api/use-bulk-create-transactions'
@@ -112,28 +111,30 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
-                    <div className="flex items-center gap-2">
-                        <div className="flex size-9 items-center justify-center rounded-full bg-income/10">
+            <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-y-auto rounded-lg p-4 sm:p-6">
+                <DialogHeader className="shrink-0 text-left">
+                    <div className="flex items-center gap-2 pr-6">
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-income/10">
                             <Repeat className="size-4 text-income" />
                         </div>
-                        <DialogTitle>Copy last month&apos;s income</DialogTitle>
+                        <DialogTitle className="leading-tight">
+                            Copy last month&apos;s income
+                        </DialogTitle>
                     </div>
                     <DialogDescription className="pt-1">
                         Re-create your income entries from{' '}
-                        <span className="font-medium text-foreground">
+                        <span className="whitespace-nowrap font-medium text-foreground">
                             {lastMonthLabel}
                         </span>{' '}
                         into{' '}
-                        <span className="font-medium text-foreground">
+                        <span className="whitespace-nowrap font-medium text-foreground">
                             {thisMonthLabel}
                         </span>
                         . Dates are shifted to the same day of this month.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="min-h-[180px]">
+                <div className="min-h-24 max-h-[336px] overflow-y-auto overscroll-contain p-1">
                     {incomeQuery.isLoading ? (
                         <div className="space-y-3 py-2">
                             {Array.from({ length: 3 }).map((_, i) => (
@@ -143,9 +144,9 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                     className="flex items-center gap-3 rounded-lg border p-3"
                                 >
                                     <Skeleton className="size-4 rounded" />
-                                    <div className="flex-1 space-y-1.5">
-                                        <Skeleton className="h-4 w-32" />
-                                        <Skeleton className="h-3 w-20" />
+                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                        <Skeleton className="h-4 w-32 max-w-full" />
+                                        <Skeleton className="h-3 w-20 max-w-full" />
                                     </div>
                                     <Skeleton className="h-5 w-16 rounded-full" />
                                 </div>
@@ -178,49 +179,43 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                 </span>
                             </button>
                             <Separator className="mb-3" />
-                            <ScrollArea className="max-h-[280px] pr-1">
-                                <div className="space-y-2">
-                                    {incomeQuery.data?.map((t) => {
-                                        const suggestedDate = getSuggestedDate(
-                                            t.date
-                                        )
-                                        const isSelected = selected.has(t.id)
-                                        return (
-                                            <button
-                                                key={t.id}
-                                                type="button"
-                                                onClick={() => toggleItem(t.id)}
-                                                className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                                                    isSelected
-                                                        ? 'border-income/30 bg-income/5'
-                                                        : 'border-border hover:bg-muted/40'
-                                                }`}
-                                            >
-                                                <Checkbox
-                                                    checked={isSelected}
-                                                    onCheckedChange={() =>
-                                                        toggleItem(t.id)
-                                                    }
-                                                    onClick={(e) =>
-                                                        e.stopPropagation()
-                                                    }
-                                                    className="pointer-events-none data-[state=checked]:border-income data-[state=checked]:bg-income data-[state=checked]:text-brand-foreground"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="truncate text-sm font-medium leading-none">
-                                                        {t.payee ||
-                                                            t.category ||
-                                                            'Unknown'}
-                                                    </p>
-                                                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                        <span>
-                                                            {format(
-                                                                new Date(
-                                                                    t.date
-                                                                ),
-                                                                'MMM d'
-                                                            )}
-                                                        </span>
+
+                            <div className="space-y-2">
+                                {incomeQuery.data?.map((t) => {
+                                    const suggestedDate = getSuggestedDate(
+                                        t.date
+                                    )
+                                    const isSelected = selected.has(t.id)
+                                    return (
+                                        <label
+                                            key={t.id}
+                                            htmlFor={`income-${t.id}`}
+                                            className={`grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] py-2.5 text-left transition-colors ${
+                                                isSelected
+                                                    ? 'border-income/30 bg-income/5'
+                                                    : 'border-border hover:bg-muted/40'
+                                            }`}
+                                        >
+                                            <Checkbox
+                                                id={`income-${t.id}`}
+                                                checked={isSelected}
+                                                onCheckedChange={() =>
+                                                    toggleItem(t.id)
+                                                }
+                                                className="mt-0.5 self-start sm:mt-0 sm:self-center data-[state=checked]:border-income data-[state=checked]:bg-income data-[state=checked]:text-brand-foreground"
+                                            />
+                                            <span className="space-y-1 [overflow-wrap:anywhere]">
+                                                <span className="block text-sm font-medium leading-snug">
+                                                    {t.payee ||
+                                                        t.category ||
+                                                        'Unknown'}
+                                                </span>
+                                                <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                                        {format(
+                                                            new Date(t.date),
+                                                            'MMM d'
+                                                        )}
                                                         <ArrowRight className="size-3" />
                                                         <span className="font-medium text-foreground">
                                                             {format(
@@ -228,34 +223,30 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                                                 'MMM d'
                                                             )}
                                                         </span>
-                                                        {t.account && (
-                                                            <>
-                                                                <span className="mx-0.5">
-                                                                    ·
-                                                                </span>
-                                                                <span>
-                                                                    {t.account}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <Badge
-                                                    variant="outline"
-                                                    className="shrink-0 border-transparent bg-income/10 font-mono tabular-nums text-income"
-                                                >
-                                                    +{formatCurrency(t.amount)}
-                                                </Badge>
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            </ScrollArea>
+                                                    </span>
+                                                    {t.account && (
+                                                        <span>{t.account}</span>
+                                                    )}
+                                                </span>
+                                            </span>
+                                            <span
+                                                className={badgeVariants({
+                                                    variant: 'outline',
+                                                    className:
+                                                        'col-start-2 justify-self-start border-transparent bg-income/10 font-mono tabular-nums text-income sm:col-start-3',
+                                                })}
+                                            >
+                                                +{formatCurrency(t.amount)}
+                                            </span>
+                                        </label>
+                                    )
+                                })}
+                            </div>
                         </>
                     )}
                 </div>
 
-                <DialogFooter className="gap-2 sm:gap-0">
+                <DialogFooter className="shrink-0 gap-2 sm:gap-0">
                     <Button
                         variant="outline"
                         onClick={() => onOpenChange(false)}

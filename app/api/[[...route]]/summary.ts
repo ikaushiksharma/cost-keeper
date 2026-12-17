@@ -1,5 +1,5 @@
 import { db } from '@/db/drizzle'
-import { accounts, categories, transactions } from '@/db/schema'
+import { accounts, categories, goals, transactions } from '@/db/schema'
 import { fillMissingDays } from '@/lib/utils'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
@@ -43,7 +43,27 @@ const app = new Hono().get(
             lte(transactions.date, endDate)
         )
 
-        const [currentPeriod] = await db
+        // Check all dates so a mixed-use account stays selectable even in a
+        // month when its only activity was a goal contribution.
+        const goalOnlyAccounts = db
+            .select({ id: accounts.id })
+            .from(accounts)
+            .leftJoin(transactions, eq(transactions.accountId, accounts.id))
+            .where(eq(accounts.userId, auth.userId))
+            .groupBy(accounts.id)
+            .having(sql`
+                count(${transactions.id}) = count(${transactions.goalId})
+                and (
+                    count(${transactions.goalId}) > 0
+                    or exists (
+                        select 1 from ${goals}
+                        where ${goals.accountId} = ${accounts.id}
+                        and ${goals.userId} = ${auth.userId}
+                    )
+                )
+            `)
+
+        const periodTotals = db
             .select({
                 income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
                     Number
@@ -57,6 +77,11 @@ const app = new Hono().get(
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .where(summaryFilter)
+
+        const [[currentPeriod], goalAccounts] = await Promise.all([
+            periodTotals,
+            goalOnlyAccounts,
+        ])
 
         const category = await db
             .select({
@@ -102,6 +127,7 @@ const app = new Hono().get(
         const days = fillMissingDays(activeDays, startDate, endDate)
         return ctx.json({
             data: {
+                goalOnlyAccountIds: goalAccounts.map((account) => account.id),
                 remainingAmount: currentPeriod.remaining,
                 incomeAmount: currentPeriod.income,
                 expensesAmount: currentPeriod.expenses,
