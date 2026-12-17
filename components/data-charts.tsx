@@ -10,10 +10,10 @@ export const DataCharts = () => {
 
     return (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-6">
-            <div className="lg:col-span-3 xl:col-span-4">
+            <div className="min-w-0 lg:col-span-3">
                 {isLoading ? <ChartLoading /> : <Chart data={data?.days} />}
             </div>
-            <div className="lg:col-span-3 xl:col-span-2">
+            <div className="min-w-0 lg:col-span-3">
                 {isLoading ? (
                     <SpendingPieLoading />
                 ) : (

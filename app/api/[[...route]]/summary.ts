@@ -1,9 +1,10 @@
 import { db } from '@/db/drizzle'
 import { accounts, categories, goals, transactions } from '@/db/schema'
+import { APP_TIME_ZONE } from '@/lib/goals'
 import { fillMissingDays } from '@/lib/utils'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
-import { parse, startOfMonth } from 'date-fns'
+import { format, parseISO, startOfMonth } from 'date-fns'
 import { and, desc, eq, gte, isNull, lt, lte, sql, sum } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -27,20 +28,22 @@ const app = new Hono().get(
             return ctx.json({ error: 'Unauthorized.' }, 401)
         }
 
-        const defaultTo = new Date()
-        const defaultFrom = startOfMonth(defaultTo)
-        const startDate = from
-            ? parse(from, 'yyyy-MM-dd', new Date())
-            : defaultFrom
-        const endDate = to ? parse(to, 'yyyy-MM-dd', new Date()) : defaultTo
+        // The ledger stores UTC instants. Use the same calendar day as goals
+        // for both the inclusive filter and the daily aggregates.
+        const today = new Intl.DateTimeFormat('en-CA', {
+            timeZone: APP_TIME_ZONE,
+        }).format(new Date())
+        const startDate = from ? parseISO(from) : startOfMonth(parseISO(today))
+        const endDate = parseISO(to || today)
+        const day = sql`(${transactions.date} at time zone 'UTC' at time zone ${sql.raw(`'${APP_TIME_ZONE}'`)})::date`
 
         const summaryFilter = and(
             eq(accounts.userId, auth.userId),
             eq(accounts.excludeFromHome, false),
             accountId ? eq(transactions.accountId, accountId) : undefined,
             isNull(transactions.goalId),
-            gte(transactions.date, startDate),
-            lte(transactions.date, endDate)
+            gte(day, format(startDate, 'yyyy-MM-dd')),
+            lte(day, format(endDate, 'yyyy-MM-dd'))
         )
 
         // Check all dates so a mixed-use account stays selectable even in a
@@ -78,38 +81,21 @@ const app = new Hono().get(
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .where(summaryFilter)
 
-        const [[currentPeriod], goalAccounts] = await Promise.all([
-            periodTotals,
-            goalOnlyAccounts,
-        ])
-
-        const category = await db
+        const categoryTotals = db
             .select({
-                name: categories.name,
+                name: sql<string>`coalesce(${categories.name}, 'Uncategorized')`,
                 value: sql`SUM(ABS(${transactions.amount}))`.mapWith(Number),
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-            .innerJoin(categories, eq(transactions.categoryId, categories.id))
+            .leftJoin(categories, eq(transactions.categoryId, categories.id))
             .where(and(summaryFilter, lt(transactions.amount, 0)))
             .groupBy(categories.name)
             .orderBy(desc(sql`SUM(ABS(${transactions.amount}))`))
 
-        const topCategories = category.slice(0, 4)
-        const otherCategories = category.slice(4)
-        const otherSum = otherCategories.reduce(
-            (sum, current) => sum + current.value,
-            0
-        )
-
-        const finalCategories = topCategories
-
-        if (otherCategories.length > 0)
-            finalCategories.push({ name: 'Other', value: otherSum })
-
-        const activeDays = await db
+        const dailyTotals = db
             .select({
-                date: transactions.date,
+                date: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
                 income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
                     Number
                 ),
@@ -121,9 +107,20 @@ const app = new Hono().get(
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .where(summaryFilter)
-            .groupBy(transactions.date)
-            .orderBy(transactions.date)
+            .groupBy(day)
+            .orderBy(day)
 
+        const [
+            [currentPeriod],
+            goalAccounts,
+            categoryTotalsResult,
+            activeDays,
+        ] = await Promise.all([
+            periodTotals,
+            goalOnlyAccounts,
+            categoryTotals,
+            dailyTotals,
+        ])
         const days = fillMissingDays(activeDays, startDate, endDate)
         return ctx.json({
             data: {
@@ -131,7 +128,7 @@ const app = new Hono().get(
                 remainingAmount: currentPeriod.remaining,
                 incomeAmount: currentPeriod.income,
                 expensesAmount: currentPeriod.expenses,
-                categories: finalCategories,
+                categories: categoryTotalsResult,
                 days,
             },
         })

@@ -1,64 +1,46 @@
-import { format } from 'date-fns'
-
-import { Separator } from '@/components/ui/separator'
-import { formatCurrency } from '@/lib/utils'
+import { format, parseISO } from 'date-fns'
 import type {
     NameType,
     Payload,
     ValueType,
 } from 'recharts/types/component/DefaultTooltipContent'
 
+import { formatCurrency } from '@/lib/utils'
+
 type CustomTooltipProps = {
-    active: boolean | undefined
-    payload: Payload<ValueType, NameType>[] | undefined
+    active?: boolean
+    payload?: Payload<ValueType, NameType>[]
+    cumulative: boolean
 }
 
-export const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
-    if (!active || !payload) return null
-
-    const date = payload[0].payload.date as Date
-    const income = payload[0].value as number
-    const expenses = payload[1].value as number
+export const CustomTooltip = ({
+    active,
+    payload,
+    cumulative,
+}: CustomTooltipProps) => {
+    const date = payload?.[0]?.payload?.date
+    if (!active || !date) return null
 
     return (
-        <div className="min-w-44 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-lg">
-            <div className="text-xs font-medium p-2 px-3 bg-muted text-muted-foreground">
-                {format(date, 'MMM dd, yyyy')}
-            </div>
-
-            <Separator />
-
-            <div className="p-2 px-3 space-y-1">
-                <div className="flex items-center justify-between gap-x-4">
-                    <div className="flex items-center gap-x-2">
-                        <div
-                            className="size-2 bg-income rounded-full"
-                            aria-hidden
-                        />
-                        <p className="text-sm text-muted-foreground">Income</p>
-                    </div>
-
-                    <p className="text-sm text-right font-medium font-mono tabular-nums">
-                        {formatCurrency(income)}
-                    </p>
+        <div className="space-y-1 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg">
+            <p className="text-muted-foreground">
+                {format(parseISO(date), 'd MMM yyyy')}
+            </p>
+            {payload?.map(({ dataKey, value }) => (
+                <div
+                    key={String(dataKey)}
+                    className="flex items-center justify-between gap-3"
+                >
+                    {cumulative
+                        ? 'Spent to date'
+                        : dataKey === 'income'
+                          ? 'Income'
+                          : 'Expenses'}
+                    <span className="font-mono font-medium">
+                        {formatCurrency(Number(value))}
+                    </span>
                 </div>
-
-                <div className="flex items-center justify-between gap-x-4">
-                    <div className="flex items-center gap-x-2">
-                        <div
-                            className="size-2 bg-expense rounded-full"
-                            aria-hidden
-                        />
-                        <p className="text-sm text-muted-foreground">
-                            Expenses
-                        </p>
-                    </div>
-
-                    <p className="text-sm text-right font-medium font-mono tabular-nums">
-                        {formatCurrency(expenses * -1)}
-                    </p>
-                </div>
-            </div>
+            ))}
         </div>
     )
 }
