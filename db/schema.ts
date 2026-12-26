@@ -183,7 +183,7 @@ export const transactionsRelations = relations(transactions, ({ one }) => ({
 }))
 
 export const insertTransactionSchema = createInsertSchema(transactions, {
-    date: z.coerce.date(),
+    date: z.coerce.date<Date>(),
 })
 
 export const settings = pgTable('settings', {

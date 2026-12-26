@@ -95,13 +95,17 @@ export async function sendInlineKeyboard(
     })
 }
 
-export async function setWebhook(webhookUrl: string): Promise<boolean> {
+export async function setWebhook(
+    webhookUrl: string,
+    secretToken: string
+): Promise<boolean> {
     try {
         const response = await fetch(`${TELEGRAM_API_URL}/setWebhook`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 url: webhookUrl,
+                secret_token: secretToken,
                 allowed_updates: ['message', 'callback_query'],
             }),
         })

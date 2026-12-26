@@ -24,12 +24,12 @@ import { useEffect, useState } from 'react'
 import { useGetSettings } from '@/features/settings/api/use-get-settings'
 
 const formSchema = z.object({
-    date: z.coerce.date({ invalid_type_error: 'Pick a date' }),
-    accountId: z.string({ required_error: 'Pick an account' }),
-    categoryId: z.string({ required_error: 'Pick a category' }),
+    date: z.coerce.date<Date>({ error: 'Pick a date' }),
+    accountId: z.string({ error: 'Pick an account' }),
+    categoryId: z.string({ error: 'Pick a category' }),
     payee: z.string().nullable().optional(),
     amount: z
-        .string({ required_error: 'Enter an amount' })
+        .string({ error: 'Enter an amount' })
         .min(1, 'Enter an amount')
         .refine((v) => Number.parseFloat(v) !== 0, 'Amount must not be zero'),
     notes: z.string().nullable().optional(),

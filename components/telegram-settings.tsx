@@ -31,11 +31,6 @@ export function TelegramSettings() {
         try {
             const response = await fetch('/api/telegram/generate-link', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId,
-                    telegramCode: crypto.randomUUID(),
-                }),
             })
 
             if (!response.ok) {
