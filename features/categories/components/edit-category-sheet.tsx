@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error'
 import { Loader2 } from 'lucide-react'
 import type { z } from 'zod'
 
@@ -81,7 +82,10 @@ export const EditCategorySheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {isLoading ? (
+                    {(categoryQuery.isError || categoryQuery.isPaused) &&
+                    !categoryQuery.data ? (
+                        <LoadError label="category" query={categoryQuery} />
+                    ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <Loader2 className="size-4 text-muted-foreground animate-spin" />
                         </div>

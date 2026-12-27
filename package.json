@@ -23,7 +23,8 @@
         "lint:fix": "biome lint --write",
         "check": "biome check",
         "check:fix": "biome check --write",
-        "test": "bun test"
+        "test": "bun test",
+        "test:browser": "node tests/browser.mjs"
     },
     "dependencies": {
         "@clerk/nextjs": "^7.15.3",
@@ -85,6 +86,7 @@
         "@commitlint/cli": "^19.8.1",
         "@commitlint/config-conventional": "^19.8.1",
         "@commitlint/types": "^19.8.1",
+        "@electric-sql/pglite": "0.6.3",
         "@serwist/turbopack": "^9.6.0",
         "@types/node": "^20.19.43",
         "@types/react": "19.3.0",
@@ -95,6 +97,7 @@
         "husky": "^9.1.7",
         "lint-staged": "^15.5.2",
         "pg": "^8.23.1",
+        "playwright-core": "1.58.2",
         "postcss": "^8.5.35",
         "tailwindcss": "^3.4.19",
         "typescript": "^7.1.2"

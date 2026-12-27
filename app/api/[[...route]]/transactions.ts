@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from '@/lib/goals'
+import { maxImportRows } from '@/lib/csv-import'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { createId } from '@paralleldrive/cuid2'
@@ -39,6 +41,23 @@ const writableTransactionSchema = insertTransactionSchema.omit({
     goalId: true,
     goalRole: true,
 })
+
+// A stable primary key makes retries and concurrent copies atomic without
+// conflating two distinct salary payments of the same amount.
+function incomeSource(userId: string) {
+    const month = today().slice(0, 7)
+    const previous = subMonths(parseISO(`${month}-01`), 1)
+    const copyId = sql<string>`'income_' || md5(${transactions.id} || ':' || ${month}::text)`
+    const destination = sql<string>`to_char(${transactionDay} + interval '1 month', 'YYYY-MM-DD')`
+    const filter = and(
+        eq(accounts.userId, userId),
+        gte(transactionDay, format(startOfMonth(previous), 'yyyy-MM-dd')),
+        lte(transactionDay, format(endOfMonth(previous), 'yyyy-MM-dd')),
+        gt(transactions.amount, 0),
+        isNull(transactions.goalId)
+    )
+    return { month, copyId, destination, filter }
+}
 
 const app = new Hono()
     .get(
@@ -128,38 +147,71 @@ const app = new Hono()
             return ctx.json({ error: 'Unauthorized.' }, 401)
         }
 
-        const lastMonth = subMonths(parseISO(today()), 1)
-        const firstDay = format(startOfMonth(lastMonth), 'yyyy-MM-dd')
-        const lastDay = format(endOfMonth(lastMonth), 'yyyy-MM-dd')
-
+        const { copyId, destination, filter } = incomeSource(auth.userId)
         const data = await db
             .select({
                 id: transactions.id,
-                date: transactions.date,
+                date: sql<string>`to_char(${transactionDay}, 'YYYY-MM-DD')`,
+                destination,
+                copied: sql<boolean>`exists (select 1 from transactions as previous_copy where previous_copy.id = ${copyId})`,
+                // Old copies and manual entries lack a source ID. Flag matches
+                // for review, but allow two legitimate payments to coexist.
+                possibleMatch: sql<boolean>`exists (
+                    select 1 from transactions as candidate
+                    where candidate.account_id = ${transactions.accountId}
+                    and candidate.amount = ${transactions.amount}
+                    and candidate.payee is not distinct from ${transactions.payee}
+                    and candidate.goal_id is null
+                    and (candidate.date at time zone 'UTC' at time zone ${APP_TIME_ZONE})::date = ${destination}::date
+                )`,
                 category: categories.name,
-                categoryId: transactions.categoryId,
                 payee: transactions.payee,
                 amount: transactions.amount,
-                notes: transactions.notes,
                 account: accounts.name,
-                accountId: transactions.accountId,
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .leftJoin(categories, eq(transactions.categoryId, categories.id))
-            .where(
-                and(
-                    eq(accounts.userId, auth.userId),
-                    gte(transactionDay, firstDay),
-                    lte(transactionDay, lastDay),
-                    gt(transactions.amount, 0),
-                    isNull(transactions.goalId)
-                )
-            )
+            .where(filter)
             .orderBy(desc(transactions.date))
 
         return ctx.json({ data })
     })
+    .post(
+        '/copy-income',
+        clerkMiddleware(),
+        zValidator(
+            'json',
+            z.object({
+                ids: z.array(z.string().min(1)).min(1),
+                month: z.string().regex(/^\d{4}-\d{2}$/),
+            })
+        ),
+        async (ctx) => {
+            const auth = getAuth(ctx)
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
+            const { ids, month } = ctx.req.valid('json')
+            const source = incomeSource(auth.userId)
+            if (month !== source.month)
+                return ctx.json(
+                    { error: 'The month changed. Reopen the dialog.' },
+                    409
+                )
+
+            // Copy from the ledger itself, including uncategorized historical rows.
+            // PostgreSQL clamps the date to month end before converting back to UTC.
+            const result = await db.execute(sql`
+            insert into transactions (id, date, account_id, category_id, amount, payee, notes)
+            select ${source.copyId}, (${source.destination}::date::timestamp at time zone ${APP_TIME_ZONE}) at time zone 'UTC',
+                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes}
+            from ${transactions}
+            inner join ${accounts} on ${transactions.accountId} = ${accounts.id}
+            where ${and(source.filter, inArray(transactions.id, ids))}
+            on conflict (id) do nothing returning id
+        `)
+            return ctx.json({ created: result.rows.length })
+        }
+    )
     .get(
         '/:id',
         zValidator(
@@ -257,9 +309,45 @@ const app = new Hono()
         }
     )
     .post(
+        '/import-matches',
+        clerkMiddleware(),
+        zValidator(
+            'json',
+            z.object({
+                accountId: z.string().min(1),
+                days: z.array(z.iso.date()).min(1).max(maxImportRows),
+            })
+        ),
+        async (ctx) => {
+            const auth = getAuth(ctx)
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
+            const { accountId, days } = ctx.req.valid('json')
+            const data = await db
+                .select({
+                    date: sql<string>`to_char(${transactionDay}, 'YYYY-MM-DD')`,
+                    amount: transactions.amount,
+                    payee: transactions.payee,
+                })
+                .from(transactions)
+                .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+                .where(
+                    and(
+                        eq(accounts.userId, auth.userId),
+                        eq(accounts.id, accountId),
+                        inArray(transactionDay, days),
+                        isNull(transactions.goalId)
+                    )
+                )
+            return ctx.json({ data })
+        }
+    )
+    .post(
         '/bulk-create',
         clerkMiddleware(),
-        zValidator('json', z.array(writableTransactionSchema)),
+        zValidator(
+            'json',
+            z.array(writableTransactionSchema).min(1).max(maxImportRows)
+        ),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')

@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ export const useEditTransaction = (id?: string) => {
                 param: { id },
             })
 
+            await ensureOk(response, 'Failed to edit transaction.')
             return await response.json()
         },
         onSuccess: () => {
@@ -33,8 +35,8 @@ export const useEditTransaction = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['goal-contributions'] })
             queryClient.invalidateQueries({ queryKey: ['goal-stats'] })
         },
-        onError: () => {
-            toast.error('Failed to edit transaction.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

@@ -77,7 +77,7 @@ export const GoalSheet = () => {
 
     const [ConfirmDialog, confirm] = useConfirm(
         'Delete this goal?',
-        'Its periods are removed. Contributions stay in your ledger as ordinary transactions.',
+        'Its periods and imported target records are removed. Contributions stay in your ledger as ordinary transactions.',
         { confirmLabel: 'Delete', destructive: true }
     )
 

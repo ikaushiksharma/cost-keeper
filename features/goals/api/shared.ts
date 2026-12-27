@@ -38,11 +38,4 @@ export const invalidateGoalData = (queryClient: QueryClient) => {
     }
 }
 
-// Pull the API's error message out of a failed response.
-export const ensureOk = async (response: Response, fallback: string) => {
-    if (response.ok) return
-    const body = (await response.json().catch(() => null)) as {
-        error?: string
-    } | null
-    throw new Error(body?.error ?? fallback)
-}
+export { ensureOk } from '@/lib/api-error'

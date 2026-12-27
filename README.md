@@ -56,9 +56,33 @@ GEMINI_API_KEY=                      # natural-language transaction parsing
 | `bun run check:fix`  | Biome lint + format, writing fixes               |
 | `bun run lint`       | Biome lint only                                  |
 | `bun run format:fix` | Biome format only, writing fixes                 |
+| `bun run test`       | Financial, Telegram and in-memory database tests |
+| `bun run test:browser` | Browser checks using installed Google Chrome and local HTTP fixtures |
 | `bun run db:generate`| Generate Drizzle migrations                      |
 | `bun run db:migrate` | Apply Drizzle migrations                         |
 | `bun run db:studio`  | Open Drizzle Studio                              |
+
+## Importing transactions
+
+In Transactions, select Import CSV and choose a file with a header and up to
+3,000 data rows. Map Date and either a signed Amount or Debit and Credit.
+Negative amounts and debits are expenses. Payee is optional. Category names
+match existing categories regardless of case. Choose a default for blank
+categories or leave those rows out. Dates use the Indian calendar day. Use
+ISO dates or choose day-first or month-first order for numeric dates.
+
+Check the skipped-row list before importing. Matching dates, amounts and
+payees within the file or the selected account are flagged for review.
+Select a flagged row to include a legitimate repeat. Invalid rows are skipped.
+
+## Verification
+
+The Checks workflow runs on pull requests and pushes to main. Run
+`bun run check`, `bun run typecheck`, `bun run test`, `bun run build` and
+`bun run test:browser` locally to repeat it. Database tests apply the SQL
+migrations to a disposable PGlite instance. Browser tests exercise the
+dashboard, transaction selection, income copying and CSV import with
+mocked responses. Neither suite requires a live account or database.
 
 ## Toolchain benchmarks
 

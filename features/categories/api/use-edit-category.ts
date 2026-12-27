@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ export const useEditCategory = (id?: string) => {
                 param: { id },
             })
 
+            await ensureOk(response, 'Failed to edit category.')
             return await response.json()
         },
         onSuccess: () => {
@@ -30,8 +32,8 @@ export const useEditCategory = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['transactions'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
         },
-        onError: () => {
-            toast.error('Failed to edit category.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

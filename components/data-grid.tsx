@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { endOfMonth, format, getDaysInMonth, startOfMonth } from 'date-fns'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
@@ -31,7 +32,8 @@ const Amount = ({
 )
 
 export const DataGrid = () => {
-    const { data, isLoading } = useGetSummary()
+    const summary = useGetSummary()
+    const { data, isLoading } = summary
     const searchParams = useSearchParams()
     const to = searchParams.get('to') || undefined
     const from = searchParams.get('from') || undefined
@@ -48,6 +50,8 @@ export const DataGrid = () => {
     const elapsedDays = today.getDate() - 1
     const daysLeft = monthDays - elapsedDays
 
+    if ((summary.isError || summary.isPaused) && !summary.data)
+        return <LoadError label="your financial summary" query={summary} />
     if (isLoading) return <DataGridLoading />
 
     const income = data?.incomeAmount ?? 0
@@ -58,6 +62,11 @@ export const DataGrid = () => {
 
     return (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {(summary.isError || summary.isPaused) && (
+                <div className="lg:col-span-12">
+                    <LoadError label="your financial summary" query={summary} />
+                </div>
+            )}
             <Card className="relative overflow-hidden p-5 lg:col-span-6 lg:p-6">
                 <div className="flex items-center justify-between gap-4">
                     <p className="text-sm font-medium text-muted-foreground">

@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error'
 import { Loader2 } from 'lucide-react'
 
 import {
@@ -70,7 +71,10 @@ export const EditAccountSheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {isLoading ? (
+                    {(accountQuery.isError || accountQuery.isPaused) &&
+                    !accountQuery.data ? (
+                        <LoadError label="account" query={accountQuery} />
+                    ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <Loader2 className="size-4 text-muted-foreground animate-spin" />
                         </div>

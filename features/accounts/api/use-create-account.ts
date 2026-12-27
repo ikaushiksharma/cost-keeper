@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -13,14 +14,15 @@ export const useCreateAccount = () => {
     const mutation = useMutation<ResponseType, Error, RequestType>({
         mutationFn: async (json) => {
             const response = await client.api.accounts.$post({ json })
+            await ensureOk(response, 'Failed to create account.')
             return await response.json()
         },
         onSuccess: () => {
             toast.success('Account created.')
             queryClient.invalidateQueries({ queryKey: ['accounts'] })
         },
-        onError: () => {
-            toast.error('Failed to create account.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

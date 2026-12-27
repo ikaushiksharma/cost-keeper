@@ -403,8 +403,17 @@ const app = new Hono()
                 return ctx.json({ error: 'Not found.' }, 404)
             }
 
-            // Contributions stay in the ledger as ordinary transactions.
+            // Imported targets are bookkeeping, never expenses. Remove them before
+            // unlinking real contributions in the same atomic batch.
             await runBatch([
+                db
+                    .delete(transactions)
+                    .where(
+                        and(
+                            eq(transactions.goalId, id),
+                            eq(transactions.goalRole, 'target')
+                        )
+                    ),
                 db
                     .update(transactions)
                     .set({ goalId: null, goalRole: null })

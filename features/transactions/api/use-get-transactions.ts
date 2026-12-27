@@ -12,8 +12,9 @@ export const useGetTransactions = () => {
     const to = searchParams.get('to') || ''
     const accountId = searchParams.get('accountId') || ''
 
+    const queryKey = ['transactions', { from, to, accountId }] as const
     const query = useInfiniteQuery({
-        queryKey: ['transactions', { from, to, accountId }],
+        queryKey,
         queryFn: async ({ pageParam = 0 }) => {
             const response = await client.api.transactions.$get({
                 query: {
@@ -42,5 +43,5 @@ export const useGetTransactions = () => {
         getNextPageParam: (lastPage) => lastPage.nextOffset,
     })
 
-    return query
+    return { ...query, queryKey }
 }

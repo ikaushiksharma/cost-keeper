@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { subDays } from 'date-fns'
 import { BarChart3 } from 'lucide-react'
 import Link from 'next/link'
@@ -378,6 +379,8 @@ export const GoalsStats = ({ goals }: { goals: Goal[] }) => {
             .sort((a, b) => b.total - a.total)
     }, [rows, granularity, buckets, series])
 
+    if ((statsQuery.isError || statsQuery.isPaused) && !statsQuery.data)
+        return <LoadError label="statistics" query={statsQuery} />
     if (statsQuery.isLoading) return <StatsSkeleton />
 
     const noun = BUCKET_NOUN[granularity]

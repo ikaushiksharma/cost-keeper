@@ -31,7 +31,16 @@ const formSchema = z.object({
     amount: z
         .string({ error: 'Enter an amount' })
         .min(1, 'Enter an amount')
-        .refine((v) => Number.parseFloat(v) !== 0, 'Amount must not be zero'),
+        .refine(
+            (v) =>
+                Number.isFinite(Number(v)) &&
+                convertAmountToMilliunits(Number(v)) !== 0,
+            'Enter a non-zero amount'
+        )
+        .refine(
+            (v) => Math.abs(convertAmountToMilliunits(Number(v))) <= 2147483647,
+            'Amount exceeds the transaction limit'
+        ),
     notes: z.string().nullable().optional(),
 })
 

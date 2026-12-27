@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { ArrowUpDown, Check, Plus, Target } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -115,7 +116,9 @@ const GoalsPage = () => {
                 </p>
             )}
 
-            {goalsQuery.isLoading ? (
+            {goalsQuery.isError || goalsQuery.isPaused ? (
+                <LoadError label="goals" query={goalsQuery} />
+            ) : goalsQuery.isLoading ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {[0, 1, 2].map((i) => (
                         <Card key={i} className="space-y-5 p-5">
@@ -161,8 +164,12 @@ const GoalsPage = () => {
                 </div>
             )}
 
-            {(allGoalsQuery.data?.length ?? 0) > 0 && (
-                <GoalsStats goals={allGoalsQuery.data ?? []} />
+            {allGoalsQuery.isError || allGoalsQuery.isPaused ? (
+                <LoadError label="goal history" query={allGoalsQuery} />
+            ) : (
+                (allGoalsQuery.data?.length ?? 0) > 0 && (
+                    <GoalsStats goals={allGoalsQuery.data ?? []} />
+                )
             )}
         </div>
     )

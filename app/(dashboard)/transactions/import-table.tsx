@@ -27,9 +27,10 @@ export const ImportTable = ({
             <Table>
                 <TableHeader className="bg-muted">
                     <TableRow>
-                        {headers.map((_header, index) => (
+                        {headers.map((header, index) => (
                             // biome-ignore lint/suspicious/noArrayIndexKey: CSV columns are positional and never reordered; the index is the column identity.
-                            <TableHead key={index}>
+                            <TableHead key={index} className="min-w-36">
+                                {header}
                                 <TableHeadSelect
                                     columnIndex={index}
                                     selectedColumns={selectedColumns}

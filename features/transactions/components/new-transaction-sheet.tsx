@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error'
 import { Loader2 } from 'lucide-react'
 import type { z } from 'zod'
 
@@ -75,7 +76,13 @@ export const NewTransactionSheet = () => {
                     </SheetDescription>
                 </SheetHeader>
 
-                {isLoading ? (
+                {(accountQuery.isError || accountQuery.isPaused) &&
+                !accountQuery.data ? (
+                    <LoadError label="account" query={accountQuery} />
+                ) : (categoryQuery.isError || categoryQuery.isPaused) &&
+                  !categoryQuery.data ? (
+                    <LoadError label="category" query={categoryQuery} />
+                ) : isLoading ? (
                     <div className="absolute inset-0 flex items-center justify-center">
                         <Loader2 className="size-4 animate-spin text-muted-foreground" />
                     </div>

@@ -9,7 +9,7 @@ export function convertAmountFromMilliunits(amount: number) {
 }
 
 export function convertAmountToMilliunits(amount: number) {
-    return amount * 1000
+    return Math.sign(amount) * Math.round(Math.abs(amount) * 1000)
 }
 
 export function formatCurrency(value: number) {

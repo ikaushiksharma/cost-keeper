@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { Clock } from 'lucide-react'
 import { useId } from 'react'
 
@@ -23,6 +24,11 @@ const PreferencesCard = () => {
     const settingsQuery = useGetSettings()
     const updateMutation = useUpdateSettings()
 
+    if (
+        (settingsQuery.isError || settingsQuery.isPaused) &&
+        !settingsQuery.data
+    )
+        return <LoadError label="settings" query={settingsQuery} />
     return (
         <Card>
             <CardHeader>

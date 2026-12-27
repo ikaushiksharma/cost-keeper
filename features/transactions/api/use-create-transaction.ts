@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -16,6 +17,7 @@ export const useCreateTransaction = () => {
         mutationFn: async (json) => {
             const response = await client.api.transactions.$post({ json })
 
+            await ensureOk(response, 'Failed to create transaction.')
             return await response.json()
         },
         onSuccess: () => {
@@ -27,8 +29,8 @@ export const useCreateTransaction = () => {
             queryClient.invalidateQueries({ queryKey: ['goal-contributions'] })
             queryClient.invalidateQueries({ queryKey: ['goal-stats'] })
         },
-        onError: () => {
-            toast.error('Failed to create transaction.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

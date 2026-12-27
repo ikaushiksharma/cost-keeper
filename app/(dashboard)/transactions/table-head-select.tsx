@@ -13,7 +13,7 @@ type TableHeadSelectProps = {
     onChange: (columnIndex: number, value: string | null) => void
 }
 
-const options = ['amount', 'payee', 'date']
+import { fields as options } from '@/lib/csv-import'
 
 export const TableHeadSelect = ({
     columnIndex,
@@ -28,6 +28,7 @@ export const TableHeadSelect = ({
             onValueChange={(value) => onChange(columnIndex, value)}
         >
             <SelectTrigger
+                aria-label={`Map column ${columnIndex + 1}`}
                 className={cn(
                     'focus:ring-offset-0 focus:ring-transparent outline-none border-none bg-transparent capitalize',
                     currentSelection && 'text-brand'

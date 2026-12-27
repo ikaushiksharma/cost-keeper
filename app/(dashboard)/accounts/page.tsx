@@ -1,4 +1,5 @@
 'use client'
+import { LoadError } from '@/components/load-error'
 import { Plus, Shapes, WalletCards } from 'lucide-react'
 import Link from 'next/link'
 
@@ -20,6 +21,11 @@ const AccountsPage = () => {
 
     const isDisabled = accountsQuery.isLoading || deleteAccounts.isPending
 
+    if (
+        (accountsQuery.isError || accountsQuery.isPaused) &&
+        !accountsQuery.data
+    )
+        return <LoadError label="accounts" query={accountsQuery} />
     if (accountsQuery.isLoading) {
         return <ListCardSkeleton rows={5} />
     }
@@ -46,15 +52,18 @@ const AccountsPage = () => {
                 </>
             }
         >
+            {(accountsQuery.isError || accountsQuery.isPaused) && (
+                <LoadError label="accounts" query={accountsQuery} />
+            )}
             <DataTable
                 filterKey="name"
                 filterPlaceholder="Search accounts"
                 columns={columns}
                 data={accounts}
-                onDelete={(row) => {
+                onDelete={(row, onSuccess) => {
                     const ids = row.map((r) => r.original.id)
 
-                    deleteAccounts.mutate({ ids })
+                    deleteAccounts.mutate({ ids }, { onSuccess })
                 }}
                 disabled={isDisabled}
                 emptyState={

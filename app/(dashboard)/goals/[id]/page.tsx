@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import {
     Archive,
     ArrowLeft,
@@ -94,6 +95,8 @@ const GoalPage = () => {
     const period = goal?.periods.find((p) => p.id === periodId) ?? current
     const contributionsQuery = useGetContributions(id, period)
 
+    if ((goalQuery.isError || goalQuery.isPaused) && !goalQuery.data)
+        return <LoadError label="goal" query={goalQuery} />
     if (goalQuery.isLoading) return <GoalPageSkeleton />
 
     if (!goal) {
@@ -373,23 +376,33 @@ const GoalPage = () => {
                             ? 'Spending'
                             : 'Contributions'}
                     </h3>
-                    {contributionsQuery.isLoading ? (
+                    {contributionsQuery.isError ||
+                    contributionsQuery.isPaused ? (
+                        <LoadError
+                            label="contributions"
+                            query={contributionsQuery}
+                        />
+                    ) : contributionsQuery.isLoading ? (
                         <div className="space-y-3">
                             <Skeleton className="h-10 w-full sm:max-w-xs" />
                             <Skeleton className="h-48 w-full" />
                         </div>
                     ) : (
                         <DataTable
+                            key={period.id}
                             filterKey="payee"
                             filterPlaceholder="Search descriptions"
                             columns={columns}
                             data={contributionsQuery.data ?? []}
                             amountKey="amount"
                             disabled={deleteTransactions.isPending}
-                            onDelete={(rows) =>
-                                deleteTransactions.mutate({
-                                    ids: rows.map((r) => r.original.id),
-                                })
+                            onDelete={(rows, onSuccess) =>
+                                deleteTransactions.mutate(
+                                    {
+                                        ids: rows.map((r) => r.original.id),
+                                    },
+                                    { onSuccess }
+                                )
                             }
                             emptyState={
                                 <EmptyState

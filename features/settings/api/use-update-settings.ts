@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -14,14 +15,15 @@ export const useUpdateSettings = () => {
         mutationFn: async (json) => {
             const response = await client.api.settings.$patch({ json })
 
+            await ensureOk(response, 'Failed to update settings.')
             return await response.json()
         },
         onSuccess: () => {
             toast.success('Settings updated.')
             queryClient.invalidateQueries({ queryKey: ['settings'] })
         },
-        onError: () => {
-            toast.error('Failed to update settings.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

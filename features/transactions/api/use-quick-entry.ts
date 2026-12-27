@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -20,14 +21,7 @@ export const useQuickEntry = () => {
                 { json }
             )
 
-            if (!response.ok) {
-                const errorData = await response.json()
-                throw new Error(
-                    (errorData as { error?: string }).error ||
-                        'Failed to create transaction'
-                )
-            }
-
+            await ensureOk(response, 'Failed to create transaction.')
             return await response.json()
         },
         onSuccess: (data) => {

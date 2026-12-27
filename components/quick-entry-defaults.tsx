@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
     Card,
@@ -38,6 +39,21 @@ export function QuickEntryDefaults() {
     const isPending = updateSettingsMutation.isPending
     const portalTarget = typeof document !== 'undefined' ? document.body : null
 
+    if (
+        (settingsQuery.isError || settingsQuery.isPaused) &&
+        !settingsQuery.data
+    )
+        return <LoadError label="defaults" query={settingsQuery} />
+    if (
+        (accountsQuery.isError || accountsQuery.isPaused) &&
+        !accountsQuery.data
+    )
+        return <LoadError label="accounts" query={accountsQuery} />
+    if (
+        (categoriesQuery.isError || categoriesQuery.isPaused) &&
+        !categoriesQuery.data
+    )
+        return <LoadError label="categories" query={categoriesQuery} />
     return (
         <Card>
             <CardHeader>

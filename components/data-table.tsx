@@ -34,7 +34,7 @@ interface DataTableProps<TData, TValue> {
     filterKey: string
     filterPlaceholder?: string
     emptyState?: React.ReactNode
-    onDelete: (rows: Row<TData>[]) => void
+    onDelete: (rows: Row<TData>[], onSuccess: () => void) => void
     disabled?: boolean
     amountKey?: keyof TData
     fetchNextPage?: () => void
@@ -42,7 +42,7 @@ interface DataTableProps<TData, TValue> {
     isFetchingNextPage?: boolean
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends { id: string }, TValue>({
     columns,
     data,
     filterKey,
@@ -68,11 +68,15 @@ export function DataTable<TData, TValue>({
     const table = useReactTable({
         data,
         columns,
+        getRowId: (row) => row.id,
         getCoreRowModel: getCoreRowModel(),
         onSortingChange: setSorting,
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
-        onColumnFiltersChange: setColumnFilters,
+        onColumnFiltersChange: (next) => {
+            setRowSelection({})
+            setColumnFilters(next)
+        },
         onRowSelectionChange: setRowSelection,
         state: {
             sorting,
@@ -164,8 +168,9 @@ export function DataTable<TData, TValue>({
                             const ok = await confirm()
 
                             if (ok) {
-                                onDelete(selectedRows)
-                                table.resetRowSelection()
+                                onDelete(selectedRows, () =>
+                                    table.resetRowSelection()
+                                )
                             }
                         }}
                     >

@@ -1,13 +1,8 @@
 'use client'
 
-import {
-    endOfMonth,
-    format,
-    getDate,
-    setDate,
-    startOfMonth,
-    subMonths,
-} from 'date-fns'
+import { format, parseISO, subMonths } from 'date-fns'
+import { LoadError } from '@/components/load-error'
+import { APP_TIME_ZONE } from '@/lib/goals'
 import {
     ArrowRight,
     CheckSquare,
@@ -31,40 +26,42 @@ import {
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useBulkCreateTransactions } from '@/features/transactions/api/use-bulk-create-transactions'
+import { useCopyIncome } from '@/features/transactions/api/use-copy-income'
 import { useGetLastMonthIncome } from '@/features/transactions/api/use-get-last-month-income'
-import { convertAmountToMilliunits, formatCurrency } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
 
 type Props = {
     open: boolean
     onOpenChange: (open: boolean) => void
 }
 
-function getSuggestedDate(originalDate: string | Date): Date {
-    const now = new Date()
-    const day = getDate(new Date(originalDate))
-    const thisMonthSameDay = setDate(startOfMonth(now), day)
-    const lastDayOfMonth = endOfMonth(now)
-    return thisMonthSameDay > lastDayOfMonth ? lastDayOfMonth : thisMonthSameDay
-}
-
 export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
-    const now = new Date()
+    const now = parseISO(
+        new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(
+            new Date()
+        )
+    )
     const lastMonth = subMonths(now, 1)
     const lastMonthLabel = format(lastMonth, 'MMMM yyyy')
     const thisMonthLabel = format(now, 'MMMM yyyy')
 
     const incomeQuery = useGetLastMonthIncome(open)
-    const bulkCreate = useBulkCreateTransactions()
+    const copyIncome = useCopyIncome()
 
     const [selected, setSelected] = useState<Set<string>>(new Set())
 
-    // Select all by default when data loads
+    // Never preselect a source already copied into this month.
     useEffect(() => {
-        if (incomeQuery.data) {
-            setSelected(new Set(incomeQuery.data.map((t) => t.id)))
+        if (open && incomeQuery.data) {
+            setSelected(
+                new Set(
+                    incomeQuery.data
+                        .filter((t) => !t.copied && !t.possibleMatch)
+                        .map((t) => t.id)
+                )
+            )
         }
-    }, [incomeQuery.data])
+    }, [open, incomeQuery.data])
 
     const toggleItem = (id: string) => {
         setSelected((prev) => {
@@ -75,36 +72,19 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
         })
     }
 
-    const allSelected =
-        incomeQuery?.data?.length &&
-        selected.size === (incomeQuery?.data?.length || 0)
-
-    const toggleAll = () => {
-        if (allSelected) {
-            setSelected(new Set())
-        } else {
-            setSelected(new Set(incomeQuery.data?.map((t) => t.id) ?? []))
-        }
-    }
-
+    const available = incomeQuery.data?.filter((t) => !t.copied) ?? []
+    const allSelected = selected.size === available.length
+    const toggleAll = () =>
+        setSelected(new Set(allSelected ? [] : available.map((t) => t.id)))
     const handleConfirm = () => {
-        const toCreate =
-            incomeQuery.data
-                ?.filter((t) => selected.has(t.id))
-                .map((t) => ({
-                    date: getSuggestedDate(t.date),
-                    payee: t.payee,
-                    notes: t.notes,
-                    amount: convertAmountToMilliunits(t.amount),
-                    accountId: t.accountId,
-                    categoryId: t.categoryId,
-                })) ?? []
-
-        bulkCreate.mutate(toCreate, {
-            onSuccess: () => {
-                onOpenChange(false)
-            },
-        })
+        const ids = available.filter((t) => selected.has(t.id)).map((t) => t.id)
+        if (!ids.length) return
+        copyIncome.mutate(
+            { ids, month: available[0].destination.slice(0, 7) },
+            {
+                onSuccess: () => onOpenChange(false),
+            }
+        )
     }
 
     const isEmpty = !incomeQuery.isLoading && incomeQuery.data?.length === 0
@@ -135,7 +115,12 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                 </DialogHeader>
 
                 <div className="min-h-24 max-h-[336px] overflow-y-auto overscroll-contain p-1">
-                    {incomeQuery.isLoading ? (
+                    {incomeQuery.isError || incomeQuery.isPaused ? (
+                        <LoadError
+                            query={incomeQuery}
+                            label="last month’s income"
+                        />
+                    ) : incomeQuery.isLoading ? (
                         <div className="space-y-3 py-2">
                             {Array.from({ length: 3 }).map((_, i) => (
                                 <div
@@ -164,6 +149,9 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                             {/* Select all toggle */}
                             <button
                                 type="button"
+                                disabled={
+                                    !available.length || copyIncome.isPending
+                                }
                                 onClick={toggleAll}
                                 className="mb-2 flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
                             >
@@ -172,9 +160,13 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                 ) : (
                                     <Square className="size-4" />
                                 )}
-                                {allSelected ? 'Deselect all' : 'Select all'}
+                                {!available.length
+                                    ? 'All copied'
+                                    : allSelected
+                                      ? 'Deselect all'
+                                      : 'Select all'}
                                 <span className="ml-auto text-xs">
-                                    {selected.size} / {incomeQuery.data?.length}{' '}
+                                    {selected.size} / {available.length}{' '}
                                     selected
                                 </span>
                             </button>
@@ -182,8 +174,8 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
 
                             <div className="space-y-2">
                                 {incomeQuery.data?.map((t) => {
-                                    const suggestedDate = getSuggestedDate(
-                                        t.date
+                                    const suggestedDate = parseISO(
+                                        t.destination
                                     )
                                     const isSelected = selected.has(t.id)
                                     return (
@@ -198,6 +190,10 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                         >
                                             <Checkbox
                                                 id={`income-${t.id}`}
+                                                disabled={
+                                                    t.copied ||
+                                                    copyIncome.isPending
+                                                }
                                                 checked={isSelected}
                                                 onCheckedChange={() =>
                                                     toggleItem(t.id)
@@ -206,6 +202,18 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                             />
                                             <span className="space-y-1 [overflow-wrap:anywhere]">
                                                 <span className="block text-sm font-medium leading-snug">
+                                                    {t.copied && (
+                                                        <span className="text-muted-foreground">
+                                                            Already copied ·{' '}
+                                                        </span>
+                                                    )}
+                                                    {!t.copied &&
+                                                        t.possibleMatch && (
+                                                            <span className="text-muted-foreground">
+                                                                Possible
+                                                                duplicate ·{' '}
+                                                            </span>
+                                                        )}
                                                     {t.payee ||
                                                         t.category ||
                                                         'Unknown'}
@@ -213,7 +221,7 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                                 <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                                                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                                         {format(
-                                                            new Date(t.date),
+                                                            parseISO(t.date),
                                                             'MMM d'
                                                         )}
                                                         <ArrowRight className="size-3" />
@@ -250,20 +258,24 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                     <Button
                         variant="outline"
                         onClick={() => onOpenChange(false)}
-                        disabled={bulkCreate.isPending}
+                        disabled={copyIncome.isPending}
                     >
                         Cancel
                     </Button>
                     <Button
                         onClick={handleConfirm}
                         disabled={
+                            incomeQuery.isFetching ||
                             selected.size === 0 ||
-                            bulkCreate.isPending ||
+                            incomeQuery.isError ||
+                            incomeQuery.isPaused ||
+                            !available.length ||
+                            copyIncome.isPending ||
                             isEmpty
                         }
                         variant="brand"
                     >
-                        {bulkCreate.isPending ? (
+                        {copyIncome.isPending ? (
                             <>
                                 <Loader2 className="mr-2 size-4 animate-spin" />
                                 Copying

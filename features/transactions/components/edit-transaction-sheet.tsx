@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error'
 import type { z } from 'zod'
 
 import {
@@ -120,7 +121,19 @@ export const EditTransactionSheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {isLoading ? (
+                    {(transactionQuery.isError || transactionQuery.isPaused) &&
+                    !transactionQuery.data ? (
+                        <LoadError
+                            label="transaction"
+                            query={transactionQuery}
+                        />
+                    ) : (accountQuery.isError || accountQuery.isPaused) &&
+                      !accountQuery.data ? (
+                        <LoadError label="account" query={accountQuery} />
+                    ) : (categoryQuery.isError || categoryQuery.isPaused) &&
+                      !categoryQuery.data ? (
+                        <LoadError label="category" query={categoryQuery} />
+                    ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">
                             <Loader2 className="size-4 text-muted-foreground animate-spin" />
                         </div>
