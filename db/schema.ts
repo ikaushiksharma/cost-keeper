@@ -230,3 +230,48 @@ export const telegramUsers = pgTable('telegram_users', {
 })
 
 export const insertTelegramUserSchema = createInsertSchema(telegramUsers)
+
+export const schedules = pgTable(
+    'schedules',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        revision: text('revision').notNull(),
+        name: text('name').notNull(),
+        amount: integer('amount').notNull(),
+        accountId: text('account_id')
+            .notNull()
+            .references(() => accounts.id, { onDelete: 'cascade' }),
+        categoryId: text('category_id')
+            .notNull()
+            .references(() => categories.id, { onDelete: 'cascade' }),
+        unit: text('unit', {
+            enum: ['day', 'week', 'month', 'year'],
+        }).notNull(),
+        frequency: integer('frequency').notNull(),
+        anchor: integer('anchor').notNull(),
+        due: date('due').notNull(),
+        until: date('until'),
+        automatic: boolean('automatic').notNull(),
+        subscription: boolean('subscription').notNull(),
+        paused: boolean('paused').notNull(),
+    },
+    (t) => [
+        index('schedule_owner').on(t.userId),
+        index('schedule_due').on(t.automatic, t.paused, t.due),
+    ]
+)
+
+export const budgets = pgTable(
+    'budgets',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        month: text('month').notNull(),
+        categoryId: text('category_id').references(() => categories.id, {
+            onDelete: 'cascade',
+        }),
+        amount: integer('amount').notNull(),
+    },
+    (t) => [index('budget_owner_month').on(t.userId, t.month)]
+)

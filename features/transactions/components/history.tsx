@@ -526,6 +526,7 @@ export function History() {
                             'copy',
                             'telegram',
                             'goals',
+                            'recurring',
                             'legacy',
                         ].map((s) => (
                             <option key={s}>{s}</option>

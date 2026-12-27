@@ -13,6 +13,8 @@ const bundle = await build({
             import {createRoot} from 'react-dom/client'
             import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
             import {Toaster} from 'sonner'
+            import Planning from './app/(dashboard)/planning/page'
+            import {HomePlan} from './features/planning/plan'
             import Transactions from './app/(dashboard)/transactions/page'
             import {DataGrid} from './components/data-grid'
             import {QuickTransactionEntry} from './components/quick-transaction-entry'
@@ -23,7 +25,7 @@ import {DataCharts} from './components/data-charts'
             createRoot(document.getElementById('root')).render(
                 <QueryClientProvider client={client}>
                     <Toaster/>
-                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><DataCharts/><Recent/></>:<Transactions/>}
+                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
                 </QueryClientProvider>
             )
         `,
@@ -86,6 +88,53 @@ try {
                 body: '<!doctype html><main id="root"></main>',
             })
         const reply = (data) => route.fulfill({ json: { data } })
+        if (path === '/api/planning') {
+            if (request.method() === 'POST') {
+                posted = request.postDataJSON()
+                return route.fulfill({ json: { ok: true } })
+            }
+            return reply({
+                now: '2028-02-12',
+                month: '2028-02',
+                limits: [{ id: 'all', amount: 100000, categoryId: null }],
+                rules: [
+                    {
+                        account: 'Cash',
+                        rule: {
+                            id: 'r',
+                            name: 'Music',
+                            amount: -15000,
+                            frequency: 1,
+                            unit: 'month',
+                            subscription: true,
+                            due: '2028-02-12',
+                            revision: 'v1',
+                            categoryId: 'f',
+                            accountId: 'a',
+                        },
+                    },
+                ],
+                plan: {
+                    spent: 82000,
+                    income: 100000,
+                    days: 18,
+                    reserved: 15000,
+                    goals: 0,
+                    forecast: 170000,
+                    daily: 166,
+                    available: 3000,
+                    byCategory: { f: 82000 },
+                    upcoming: [
+                        {
+                            day: '2028-02-12',
+                            amount: -15000,
+                            name: 'Music',
+                            id: 'r',
+                        },
+                    ],
+                },
+            })
+        }
         if (path === '/api/settings') return reply({})
         if (path.endsWith('/quick-entry'))
             return route.fulfill({
@@ -144,12 +193,13 @@ try {
     await render('/')
     await page.getByRole('alert').waitFor()
     assert.equal(await page.getByText('No activity in this period').count(), 0)
-    assert.equal(await page.getByText('Left to spend').count(), 0)
+    assert.equal(await page.getByText('Income less expenses').count(), 0)
     failSummary = false
     await page.getByText('Retry', { exact: true }).click()
-    await page.getByText('Left to spend').waitFor()
+    await page.getByText('Income less expenses').waitFor()
     console.log('Dashboard error and retry passed')
 
+    await page.getByText('Safe to spend').waitFor()
     await page.getByText('Market').waitFor()
     assert.match(
         await page.getByRole('link', { name: /Food/ }).getAttribute('href'),
@@ -240,6 +290,60 @@ try {
     await page.getByText('All transactions').waitFor()
     console.log(
         'CSV upload, duplicates, validation, failed save and retry passed'
+    )
+    await render('/planning')
+    await page.getByText(/82% used/).waitFor()
+    await page.getByText(/On pace to exceed/).waitFor()
+    await page.getByLabel('Limit ₹').fill('600.05')
+    const savePlan = async (name) => {
+        const [response] = await Promise.all([
+            page.waitForResponse(
+                (r) =>
+                    r.url().endsWith('/api/planning') &&
+                    r.request().method() === 'POST'
+            ),
+            page.getByRole('button', { name, exact: true }).click(),
+        ])
+        return response.request().postDataJSON()
+    }
+    assert.equal((await savePlan('Update limit')).amount, 600050)
+    await page.getByLabel('Confirm amount for Music').fill('12.75')
+    posted = await savePlan('Record')
+    assert.deepEqual(posted, {
+        action: 'post',
+        amount: 12750,
+        id: 'r',
+        revision: 'v1',
+    })
+    for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 680 })
+        assert.equal(
+            await page.evaluate(
+                () => document.documentElement.scrollWidth - innerWidth
+            ),
+            0
+        )
+        await page.getByText('New schedule', { exact: true }).click()
+        const modal = page.getByRole('dialog')
+        await modal.waitFor()
+        assert.equal(
+            await modal.evaluate((el) => el.scrollWidth - el.clientWidth),
+            0
+        )
+        await modal.getByLabel('Name', { exact: true }).fill('Gym')
+        await modal
+            .getByRole('combobox', { name: 'Type' })
+            .selectOption('subscription')
+        await modal.getByLabel('Amount ₹').fill('599.95')
+        await modal.locator('[name=account]').selectOption('a')
+        await modal.locator('[name=category]').selectOption('f')
+        await modal.getByText('Save schedule').click()
+        await modal.waitFor({ state: 'hidden' })
+        assert.equal(posted.amount, -599950)
+        assert.equal(posted.subscription, true)
+    }
+    console.log(
+        'Budget thresholds, adjusted confirmation and schedule editor passed at four widths'
     )
     assert.deepEqual(exceptions, [])
 } finally {

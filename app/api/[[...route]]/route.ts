@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { handle } from 'hono/vercel'
+import planning from './planning'
 import accounts from './accounts'
 import categories from './categories'
 import goals from './goals'
@@ -12,6 +13,7 @@ export const runtime = 'edge'
 const app = new Hono().basePath('/api')
 
 const routes = app
+    .route('/planning', planning)
     .route('/accounts', accounts)
     .route('/categories', categories)
     .route('/goals', goals)

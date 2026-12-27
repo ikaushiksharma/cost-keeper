@@ -2,6 +2,7 @@
 
 import {
     ArrowLeftRight,
+    CalendarDays,
     LayoutGrid,
     type LucideIcon,
     Settings,
@@ -18,7 +19,7 @@ type Route = {
     href: string
     label: string
     icon: LucideIcon
-    // The mobile tab bar has room for five; Categories stays reachable from
+    // The mobile tab bar has room for six; Categories stays reachable from
     // the Accounts page there.
     mobile?: boolean
 }
@@ -26,6 +27,7 @@ type Route = {
 export const routes: Route[] = [
     { href: '/', label: 'Overview', icon: LayoutGrid },
     { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+    { href: '/planning', label: 'Plan', icon: CalendarDays },
     { href: '/goals', label: 'Goals', icon: Target },
     { href: '/accounts', label: 'Accounts', icon: WalletCards },
     { href: '/categories', label: 'Categories', icon: Shapes, mobile: false },
@@ -41,7 +43,7 @@ export const Navigation = () => {
     const pathname = usePathname()
 
     return (
-        <nav aria-label="Main" className="hidden md:flex items-center gap-1">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
             {routes.map((route) => {
                 const active = isActiveRoute(pathname, route.href)
                 return (
@@ -71,9 +73,9 @@ export const MobileNavigation = () => {
     return (
         <nav
             aria-label="Main"
-            className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]"
+            className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur-lg pb-[env(safe-area-inset-bottom)]"
         >
-            <ul className="grid grid-cols-5">
+            <ul className="grid grid-cols-6">
                 {routes
                     .filter((route) => route.mobile !== false)
                     .map((route) => {
@@ -102,7 +104,9 @@ export const MobileNavigation = () => {
                                             strokeWidth={2}
                                         />
                                     </span>
-                                    {route.label}
+                                    {route.href === '/transactions'
+                                        ? 'History'
+                                        : route.label}
                                 </Link>
                             </li>
                         )

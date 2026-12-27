@@ -70,7 +70,7 @@ export const DataGrid = () => {
             <Card className="relative overflow-hidden p-5 lg:col-span-6 lg:p-6">
                 <div className="flex items-center justify-between gap-4">
                     <p className="text-sm font-medium text-muted-foreground">
-                        Left to spend
+                        Income less expenses
                     </p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                         {dateRangeLabel}
