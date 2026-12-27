@@ -15,13 +15,15 @@ const bundle = await build({
             import {Toaster} from 'sonner'
             import Transactions from './app/(dashboard)/transactions/page'
             import {DataGrid} from './components/data-grid'
-            import {DataCharts} from './components/data-charts'
+            import {QuickTransactionEntry} from './components/quick-transaction-entry'
+import {Recent} from './features/transactions/components/history'
+import {DataCharts} from './components/data-charts'
             const client = new QueryClient({defaultOptions:{queries:{retry:false}}})
             window.refresh=()=>client.invalidateQueries()
             createRoot(document.getElementById('root')).render(
                 <QueryClientProvider client={client}>
                     <Toaster/>
-                    {location.pathname==='/'?<><DataGrid/><DataCharts/></>:<Transactions/>}
+                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><DataCharts/><Recent/></>:<Transactions/>}
                 </QueryClientProvider>
             )
         `,
@@ -34,12 +36,12 @@ const bundle = await build({
             name: 'test-router',
             setup(plugin) {
                 plugin.onResolve(
-                    { filter: /^next\/(navigation|link)$/ },
+                    { filter: /^@clerk|^next\/(navigation|link)$/ },
                     (args) => ({ namespace: 'mock', path: args.path })
                 )
                 plugin.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
                     contents:
-                        "export const useSearchParams=()=>new URLSearchParams(); export default 'a'",
+                        "export const useUser=()=>({user:{id:'test'}});export const useRouter=()=>({});export const useSearchParams=()=>new URLSearchParams(); export default 'a'",
                 }))
             },
         },
@@ -84,6 +86,16 @@ try {
                 body: '<!doctype html><main id="root"></main>',
             })
         const reply = (data) => route.fulfill({ json: { data } })
+        if (path === '/api/settings') return reply({})
+        if (path.endsWith('/quick-entry'))
+            return route.fulfill({
+                json: {
+                    data: { id: 'quick1' },
+                    parsed: { amount: -10000, accountName: 'Cash' },
+                },
+            })
+        if (path.endsWith('/quick1') && request.method() === 'DELETE')
+            return reply({})
         if (path === '/api/summary')
             return failSummary
                 ? route.fulfill({ status: 500, json: { error: 'Unavailable' } })
@@ -91,7 +103,7 @@ try {
                       incomeAmount: 1000000,
                       remainingAmount: 1000000,
                       expensesAmount: 0,
-                      categories: [],
+                      categories: [{ id: 'f', name: 'Food', value: 129990 }],
                       days: [],
                   })
         if (path === '/api/accounts') return reply([{ id: 'a', name: 'Cash' }])
@@ -138,8 +150,38 @@ try {
     await page.getByText('Left to spend').waitFor()
     console.log('Dashboard error and retry passed')
 
+    await page.getByText('Market').waitFor()
+    assert.match(
+        await page.getByRole('link', { name: /Food/ }).getAttribute('href'),
+        /categories=f/
+    )
+    const quick = page
+        .getByLabel('Quick add a transaction in plain words', { exact: true })
+        .locator('input')
+        .or(page.getByRole('textbox'))
+        .first()
+    await quick.fill('Chai 10')
+    await quick.press('Enter')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await page.getByText('Entry undone.').waitFor()
+    console.log('Recent activity, category drill-down and undo passed')
     await render('/transactions')
     await page.getByRole('checkbox', { name: 'Select row' }).first().click()
+    assert.equal(
+        await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+        ),
+        0
+    )
+    for (const type of ['CSV', 'JSON']) {
+        const download = page.waitForEvent('download')
+        await page.getByText(`Export ${type}`).click()
+        const file = await download
+        assert.match(
+            (await import('node:fs')).readFileSync(await file.path(), 'utf8'),
+            /Market/
+        )
+    }
     records.unshift({ ...records[0], id: 'b', payee: 'New entry' })
     await page.evaluate(() => window.refresh())
     await page.getByText('New entry').waitFor()

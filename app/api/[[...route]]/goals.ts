@@ -648,6 +648,7 @@ const app = new Hono()
                               .where(eq(goals.id, goal.id)),
                       ]),
                 db.insert(transactions).values({
+                    source: 'goals',
                     id: transactionId,
                     // Money leaving your pocket toward the goal.
                     amount: -Math.abs(values.amount),

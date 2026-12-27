@@ -14,6 +14,8 @@ import { useNewCategory } from '@/features/categories/hooks/use-new-category'
 import { CategoryForm } from './category-form'
 
 const formSchema = insertCategorySchema.pick({
+    icon: true,
+    color: true,
     name: true,
 })
 

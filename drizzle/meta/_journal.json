@@ -57,6 +57,13 @@
       "when": 1797538323329,
       "tag": "0007_exclude_account_from_home",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798397484146,
+      "tag": "0008_history",
+      "breakpoints": true
     }
   ]
 }

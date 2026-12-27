@@ -29,7 +29,38 @@ export const useQuickEntry = () => {
                 const amount = Math.abs(data.parsed.amount / 1000)
                 const isExpense = data.parsed.amount < 0
                 toast.success(
-                    `${isExpense ? 'Expense' : 'Income'} of Rs ${amount.toFixed(2)} added to ${data.parsed.accountName}`
+                    `${isExpense ? 'Expense' : 'Income'} of Rs ${amount.toFixed(2)} added to ${data.parsed.accountName}`,
+                    {
+                        duration: 10000,
+                        action: {
+                            label: 'Undo',
+                            onClick: async () => {
+                                try {
+                                    const response =
+                                        await client.api.transactions[
+                                            ':id'
+                                        ].$delete({
+                                            param: { id: data.data.id },
+                                        })
+                                    await ensureOk(
+                                        response,
+                                        'Could not undo this entry.'
+                                    )
+                                    await queryClient.invalidateQueries({
+                                        queryKey: ['transactions'],
+                                    })
+                                    await queryClient.invalidateQueries({
+                                        queryKey: ['summary'],
+                                    })
+                                    toast.success('Entry undone.')
+                                } catch {
+                                    toast.error(
+                                        'Could not undo this entry. Check your recent transactions.'
+                                    )
+                                }
+                            },
+                        },
+                    }
                 )
             } else {
                 toast.success('Transaction created.')

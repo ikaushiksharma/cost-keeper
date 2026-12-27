@@ -19,6 +19,8 @@ const app = new Hono()
         const data = await db
             .select({
                 id: categories.id,
+                icon: categories.icon,
+                color: categories.color,
                 name: categories.name,
             })
             .from(categories)
@@ -50,6 +52,8 @@ const app = new Hono()
             const [data] = await db
                 .select({
                     id: categories.id,
+                    icon: categories.icon,
+                    color: categories.color,
                     name: categories.name,
                 })
                 .from(categories)
@@ -73,6 +77,8 @@ const app = new Hono()
         zValidator(
             'json',
             insertCategorySchema.pick({
+                icon: true,
+                color: true,
                 name: true,
             })
         ),
@@ -140,6 +146,8 @@ const app = new Hono()
         zValidator(
             'json',
             insertCategorySchema.pick({
+                icon: true,
+                color: true,
                 name: true,
             })
         ),

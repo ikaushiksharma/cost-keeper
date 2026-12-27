@@ -81,6 +81,9 @@ const app = new Hono().get(
 
         const categoryTotals = db
             .select({
+                id: categories.id,
+                color: categories.color,
+                icon: categories.icon,
                 name: sql<string>`coalesce(${categories.name}, 'Uncategorized')`,
                 value: sql`SUM(ABS(${transactions.amount}))`.mapWith(Number),
             })
@@ -88,7 +91,7 @@ const app = new Hono().get(
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .leftJoin(categories, eq(transactions.categoryId, categories.id))
             .where(and(summaryFilter, lt(transactions.amount, 0)))
-            .groupBy(categories.name)
+            .groupBy(categories.id)
             .orderBy(desc(sql`SUM(ABS(${transactions.amount}))`))
 
         const dailyTotals = db

@@ -88,10 +88,12 @@ test('IST day totals include both boundaries and exclude hidden accounts and goa
         ('8','2028-02-01','bank',1000,null,null)`)
     const data = await totals()
     expect(data.days.map((d) => d.expenses)).toEqual([240, 0, 250])
-    expect(data.categories).toEqual([
-        { name: 'Uncategorized', value: 250 },
-        { name: 'Food', value: 240 },
-    ])
+    expect(data.categories.map(({ name, value }) => ({ name, value }))).toEqual(
+        [
+            { name: 'Uncategorized', value: 250 },
+            { name: 'Food', value: 240 },
+        ]
+    )
     expect(data.remainingAmount).toBe(510)
     expect(data.expensesAmount).toBe(-490)
 })
@@ -198,5 +200,26 @@ test('income copying crosses a year boundary using the app calendar', async () =
                 await post('/copy-income', { ids: ['dec'], month: '2028-01' })
             ).json()
         ).created
+    ).toBe(1)
+})
+
+test('history searches before paging and totals the full filtered day', async () => {
+    await pg.exec(`insert into transactions(id,date,account_id,amount,category_id,notes) values
+ ('x','2028-02-01','bank',-1500,'food','Lunch #team'),('y','2028-02-01','bank',-2500,'food','TEAm'),('z','2028-02-01','other',-3000,'food','Team'),('w','2028-02-01','hidden',-3000,'food','Team')`)
+    const response = await transactions.request(
+        '/?home=1&q=team&categories=food&kind=expense&min=1500&max=3000&sort=largest&limit=1'
+    )
+    const result = await response.json()
+    expect(result.nextOffset).toBe(1)
+    expect(result.data[0].id).toBe('y')
+    expect(result.data[0].dayNet).toBe(-4000)
+    expect(
+        (
+            await (
+                await transactions.request(
+                    '/?q=%23team&accounts=bank,hidden&source=legacy'
+                )
+            ).json()
+        ).data.length
     ).toBe(1)
 })

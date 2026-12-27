@@ -41,6 +41,14 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         accessorKey: 'name',
+        cell: ({ row: { original: c } }) => (
+            <span
+                className="border-l-4 pl-2"
+                style={{ borderColor: c.color || undefined }}
+            >
+                {c.icon} {c.name}
+            </span>
+        ),
         header: ({ column }) => <SortHeader column={column} label="Name" />,
     },
     {

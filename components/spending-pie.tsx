@@ -5,6 +5,8 @@ import {
     Shapes,
     Target,
 } from 'lucide-react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import {
     Pie,
@@ -25,7 +27,13 @@ import { formatCurrency, formatPercentage } from '@/lib/utils'
 import { EmptyState } from './empty-state'
 import { Segmented } from './segmented'
 
-type Category = { name: string; value: number }
+type Category = {
+    id?: string | null
+    icon?: string | null
+    color?: string | null
+    name: string
+    value: number
+}
 type ChartType = 'ranked' | 'pie' | 'radar' | 'radial'
 
 const chartOptions = [
@@ -40,12 +48,13 @@ const chartOptions = [
 ]
 
 export const SpendingPie = ({ data = [] }: { data?: Category[] }) => {
+    const params = useSearchParams()
     const [chartType, setChartType] = useState<ChartType>('ranked')
     const [expanded, setExpanded] = useState(false)
     const total = data.reduce((sum, item) => sum + item.value, 0)
     const ranked = chartType === 'ranked'
     const grouped = data.length > 5 && !(ranked && expanded)
-    const rows = grouped
+    const rows: Category[] = grouped
         ? [
               ...data.slice(0, 4),
               {
@@ -59,7 +68,7 @@ export const SpendingPie = ({ data = [] }: { data?: Category[] }) => {
     const slices = rows.map((item, index) => ({
         ...item,
         rank: index + 1,
-        fill: `hsl(var(--chart-${(index % 5) + 1}))`,
+        fill: item.color || `hsl(var(--chart-${(index % 5) + 1}))`,
     }))
 
     return (
@@ -145,62 +154,100 @@ export const SpendingPie = ({ data = [] }: { data?: Category[] }) => {
                             </ResponsiveContainer>
                         )}
                         <ol className={ranked ? 'space-y-5' : 'space-y-2'}>
-                            {slices.map(({ name, value, fill, rank }) => {
-                                const share = (value / total) * 100
-                                return (
-                                    <li key={rank} className="space-y-2">
-                                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm">
-                                            <span className="flex min-w-0 items-baseline gap-2 font-medium">
-                                                {chartType === 'radar' ? (
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {rank}
+                            {slices.map(
+                                ({ id, icon, name, value, fill, rank }) => {
+                                    const share = (value / total) * 100
+                                    return (
+                                        <li key={rank} className="space-y-2">
+                                            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm">
+                                                <span className="flex min-w-0 items-baseline gap-2 font-medium">
+                                                    {chartType === 'radar' ? (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            {rank}
+                                                        </span>
+                                                    ) : (
+                                                        !ranked && (
+                                                            <span
+                                                                aria-hidden
+                                                                className="size-2 shrink-0 rounded-full"
+                                                                style={{
+                                                                    backgroundColor:
+                                                                        fill,
+                                                                }}
+                                                            />
+                                                        )
+                                                    )}
+                                                    <span className="[overflow-wrap:anywhere]">
+                                                        {id === undefined ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setExpanded(
+                                                                        true
+                                                                    )
+                                                                    setChartType(
+                                                                        'ranked'
+                                                                    )
+                                                                }}
+                                                            >
+                                                                {name} →
+                                                            </button>
+                                                        ) : (
+                                                            <Link
+                                                                className="hover:underline"
+                                                                href={
+                                                                    '/transactions?' +
+                                                                    new URLSearchParams(
+                                                                        {
+                                                                            ...Object.fromEntries(
+                                                                                params
+                                                                            ),
+                                                                            home: '1',
+                                                                            kind: 'expense',
+                                                                            categories:
+                                                                                id ||
+                                                                                'none',
+                                                                        }
+                                                                    )
+                                                                }
+                                                            >
+                                                                {icon} {name} →
+                                                            </Link>
+                                                        )}
                                                     </span>
-                                                ) : (
-                                                    !ranked && (
-                                                        <span
-                                                            aria-hidden
-                                                            className="size-2 shrink-0 rounded-full"
-                                                            style={{
-                                                                backgroundColor:
-                                                                    fill,
-                                                            }}
-                                                        />
-                                                    )
-                                                )}
-                                                <span className="[overflow-wrap:anywhere]">
-                                                    {name}
                                                 </span>
-                                            </span>
-                                            <span className="ml-auto flex items-baseline gap-2 tabular-nums">
-                                                <span className="font-mono">
-                                                    {formatCurrency(value)}
+                                                <span className="ml-auto flex items-baseline gap-2 tabular-nums">
+                                                    <span className="font-mono">
+                                                        {formatCurrency(value)}
+                                                    </span>
+                                                    <span className="w-9 text-right text-xs text-muted-foreground">
+                                                        {share < 1
+                                                            ? '<1%'
+                                                            : formatPercentage(
+                                                                  share
+                                                              )}
+                                                    </span>
                                                 </span>
-                                                <span className="w-9 text-right text-xs text-muted-foreground">
-                                                    {share < 1
-                                                        ? '<1%'
-                                                        : formatPercentage(
-                                                              share
-                                                          )}
-                                                </span>
-                                            </span>
-                                        </div>
-                                        {ranked && (
-                                            <div
-                                                className="h-2 rounded-full bg-muted"
-                                                aria-hidden
-                                            >
-                                                <div
-                                                    className="h-full rounded-full"
-                                                    style={{
-                                                        width: `${share}%`,
-                                                        backgroundColor: fill,
-                                                    }}
-                                                />
                                             </div>
-                                        )}
-                                    </li>
-                                )
-                            })}
+                                            {ranked && (
+                                                <div
+                                                    className="h-2 rounded-full bg-muted"
+                                                    aria-hidden
+                                                >
+                                                    <div
+                                                        className="h-full rounded-full"
+                                                        style={{
+                                                            width: `${share}%`,
+                                                            backgroundColor:
+                                                                fill,
+                                                        }}
+                                                    />
+                                                </div>
+                                            )}
+                                        </li>
+                                    )
+                                }
+                            )}
                         </ol>
                         {data.length > 5 && (
                             <Button

@@ -19,6 +19,8 @@ import { useConfirm } from '@/hooks/use-confirm'
 import { CategoryForm } from './category-form'
 
 const formSchema = insertCategorySchema.pick({
+    icon: true,
+    color: true,
     name: true,
 })
 
@@ -51,6 +53,8 @@ export const EditCategorySheet = () => {
 
     const defaultValues = categoryQuery.data
         ? {
+              icon: categoryQuery.data.icon,
+              color: categoryQuery.data.color,
               name: categoryQuery.data.name,
           }
         : {

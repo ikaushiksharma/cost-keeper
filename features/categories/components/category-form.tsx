@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input'
 import { insertCategorySchema } from '@/db/schema'
 
 const formSchema = insertCategorySchema.pick({
+    icon: true,
+    color: true,
     name: true,
 })
 
@@ -76,6 +78,48 @@ export const CategoryForm = ({
                     )}
                 />
 
+                <div className="flex gap-6">
+                    <label>
+                        Icon
+                        <select
+                            className="ml-2 rounded-md border p-2 bg-background"
+                            {...form.register('icon')}
+                        >
+                            {[
+                                '',
+                                '🍱',
+                                '☕',
+                                '🏠',
+                                '🚕',
+                                '✈️',
+                                '🎬',
+                                '🛍️',
+                                '💊',
+                                '💼',
+                                '💡',
+                                '💰',
+                                '🎓',
+                                '🎁',
+                                '🏋️',
+                            ].map((icon) => (
+                                <option key={icon} value={icon}>
+                                    {icon || 'None'}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Color{' '}
+                        <input
+                            className="align-middle"
+                            type="color"
+                            defaultValue={defaultValues?.color || '#0d9488'}
+                            onChange={(e) =>
+                                form.setValue('color', e.target.value)
+                            }
+                        />
+                    </label>
+                </div>
                 <Button className="w-full" disabled={disabled}>
                     {id ? 'Save changes' : 'Create category'}
                 </Button>

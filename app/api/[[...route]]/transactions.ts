@@ -6,6 +6,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { endOfMonth, format, parseISO, startOfMonth, subMonths } from 'date-fns'
 import {
     and,
+    asc,
     desc,
     eq,
     gt,
@@ -37,6 +38,7 @@ const DEFAULT_PAGE_SIZE = 20
 // Goal links are only written by the goals API, which checks the goal belongs
 // to the user. Generic writes must not be able to attach rows to any goal.
 const writableTransactionSchema = insertTransactionSchema.omit({
+    source: true,
     id: true,
     goalId: true,
     goalRole: true,
@@ -68,6 +70,15 @@ const app = new Hono()
                 from: z.string().optional(),
                 to: z.string().optional(),
                 accountId: z.string().optional(),
+                q: z.string().max(200).optional(),
+                categories: z.string().optional(),
+                accounts: z.string().optional(),
+                kind: z.enum(['income', 'expense', 'goal', '']).optional(),
+                min: z.string().regex(/^\d*$/).optional(),
+                max: z.string().regex(/^\d*$/).optional(),
+                source: z.string().optional(),
+                sort: z.string().optional(),
+                home: z.string().optional(),
                 limit: z.string().optional(),
                 offset: z.string().optional(),
             })
@@ -86,13 +97,25 @@ const app = new Hono()
             const lastDay = to || today()
             const firstDay = from || `${today().slice(0, 8)}01`
 
-            const pageSize = limit ? parseInt(limit, 10) : DEFAULT_PAGE_SIZE
+            const f = ctx.req.valid('query')
+            const cats = f.categories?.split(',').filter(Boolean) ?? []
+            const search = f.q?.trim()
+            const magnitude = sql`abs(${transactions.amount}::bigint)`
+            const pageSize = limit
+                ? Math.min(500, parseInt(limit, 10))
+                : DEFAULT_PAGE_SIZE
             const pageOffset = offset ? parseInt(offset, 10) : 0
 
             const data = await db
                 .select({
                     id: transactions.id,
                     date: transactions.date,
+                    dayNet: sql`sum(${transactions.amount}) over(partition by ${transactionDay})`.mapWith(
+                        Number
+                    ),
+                    source: transactions.source,
+                    icon: categories.icon,
+                    color: categories.color,
                     category: categories.name,
                     categoryId: transactions.categoryId,
                     payee: transactions.payee,
@@ -116,6 +139,38 @@ const app = new Hono()
                             ? eq(transactions.accountId, accountId)
                             : undefined,
                         eq(accounts.userId, auth.userId),
+                        f.home
+                            ? and(
+                                  eq(accounts.excludeFromHome, false),
+                                  isNull(transactions.goalId)
+                              )
+                            : undefined,
+                        f.accounts
+                            ? inArray(accounts.id, f.accounts.split(','))
+                            : undefined,
+                        cats.length
+                            ? or(
+                                  inArray(transactions.categoryId, cats),
+                                  cats.includes('none')
+                                      ? isNull(transactions.categoryId)
+                                      : undefined
+                              )
+                            : undefined,
+                        search
+                            ? sql`strpos(lower(concat_ws(' ',${transactions.payee},${transactions.notes},${categories.name},${accounts.name},${goals.name})),lower(${search}::text))>0`
+                            : undefined,
+                        f.kind === 'goal'
+                            ? sql`${transactions.goalId} is not null`
+                            : f.kind === 'expense'
+                              ? sql`${transactions.amount}<0`
+                              : f.kind === 'income'
+                                ? gt(transactions.amount, 0)
+                                : undefined,
+                        f.min ? gte(magnitude, Number(f.min)) : undefined,
+                        f.max ? lte(magnitude, Number(f.max)) : undefined,
+                        f.source
+                            ? eq(transactions.source, f.source)
+                            : undefined,
                         // Target markers are bookkeeping, not money movement.
                         or(
                             isNull(transactions.goalRole),
@@ -126,7 +181,19 @@ const app = new Hono()
                     )
                 )
                 // The id breaks ties, so paging never repeats or skips a row.
-                .orderBy(desc(transactions.date), desc(transactions.id))
+                .orderBy(
+                    f.sort === 'old'
+                        ? asc(transactions.date)
+                        : f.sort === 'largest'
+                          ? desc(magnitude)
+                          : f.sort === 'smallest'
+                            ? asc(magnitude)
+                            : f.sort === 'payee'
+                              ? asc(transactions.payee)
+                              : desc(transactions.date),
+                    desc(transactions.date),
+                    desc(transactions.id)
+                )
                 .limit(pageSize + 1) // Fetch one extra to check if there are more
                 .offset(pageOffset)
 
@@ -164,6 +231,9 @@ const app = new Hono()
                     and candidate.goal_id is null
                     and (candidate.date at time zone 'UTC' at time zone ${APP_TIME_ZONE})::date = ${destination}::date
                 )`,
+                source: transactions.source,
+                icon: categories.icon,
+                color: categories.color,
                 category: categories.name,
                 payee: transactions.payee,
                 amount: transactions.amount,
@@ -201,9 +271,9 @@ const app = new Hono()
             // Copy from the ledger itself, including uncategorized historical rows.
             // PostgreSQL clamps the date to month end before converting back to UTC.
             const result = await db.execute(sql`
-            insert into transactions (id, date, account_id, category_id, amount, payee, notes)
+            insert into transactions (id, date, account_id, category_id, amount, payee, notes,source)
             select ${source.copyId}, (${source.destination}::date::timestamp at time zone ${APP_TIME_ZONE}) at time zone 'UTC',
-                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes}
+                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes},'copy'
             from ${transactions}
             inner join ${accounts} on ${transactions.accountId} = ${accounts.id}
             where ${and(source.filter, inArray(transactions.id, ids))}
@@ -301,6 +371,7 @@ const app = new Hono()
                 .values({
                     id: createId(),
                     ...values,
+                    source: 'manual',
                     payee,
                 })
                 .returning()
@@ -380,6 +451,7 @@ const app = new Hono()
                     values.map((value) => ({
                         id: createId(),
                         ...value,
+                        source: 'csv',
                     }))
                 )
                 .returning()
@@ -672,6 +744,7 @@ const app = new Hono()
                 .insert(transactions)
                 .values({
                     id: createId(),
+                    source: 'quick',
                     amount: parsed.amount,
                     payee: parsed.payee || parsed.categoryHint || 'Quick Entry',
                     notes: parsed.notes || 'Added via Quick Entry',

@@ -1,22 +1,18 @@
 'use client'
 
-import { LoadError } from '@/components/load-error'
-import { ArrowLeftRight, Plus, Repeat } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Plus, Repeat } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import type { ParseResult } from 'papaparse'
 import { maxImportRows } from '@/lib/csv-import'
-import { DataTable } from '@/components/data-table'
-import { EmptyState } from '@/components/empty-state'
-import { ListCard, ListCardSkeleton } from '@/components/list-card'
+import { ListCard } from '@/components/list-card'
 import { Button } from '@/components/ui/button'
 import { useBulkCreateTransactions } from '@/features/transactions/api/use-bulk-create-transactions'
-import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-delete-transactions'
-import { useGetTransactions } from '@/features/transactions/api/use-get-transactions'
 import { CopyIncomeDialog } from '@/features/transactions/components/copy-income-dialog'
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction'
 
-import { columns } from './columns'
+import { History } from '@/features/transactions/components/history'
+
 import { ImportCard } from './import-card'
 import { UploadButton } from './upload-button'
 
@@ -31,13 +27,6 @@ const TransactionsPage = () => {
     const [copyIncomeOpen, setCopyIncomeOpen] = useState(false)
     const newTransaction = useNewTransaction()
     const createTransactions = useBulkCreateTransactions()
-    const deleteTransactions = useBulkDeleteTransactions()
-    const transactionsQuery = useGetTransactions()
-
-    const transactions = useMemo(() => {
-        return transactionsQuery.data?.pages.flatMap((page) => page.data) || []
-    }, [transactionsQuery.data])
-
     const onUpload = (results: ParseResult<string[]>) => {
         if (
             results.data.length < 2 ||
@@ -64,17 +53,6 @@ const TransactionsPage = () => {
     const onCancelImport = () => {
         setImportResults([])
         setVariant(VARIANTS.LIST)
-    }
-
-    const isDisabled =
-        transactionsQuery.isLoading || deleteTransactions.isPending
-    if (
-        (transactionsQuery.isError || transactionsQuery.isPaused) &&
-        !transactionsQuery.data
-    )
-        return <LoadError label="transactions" query={transactionsQuery} />
-    if (transactionsQuery.isLoading) {
-        return <ListCardSkeleton />
     }
 
     if (variant === VARIANTS.IMPORT) {
@@ -123,44 +101,7 @@ const TransactionsPage = () => {
                     </>
                 }
             >
-                {(transactionsQuery.isError || transactionsQuery.isPaused) && (
-                    <LoadError label="transactions" query={transactionsQuery} />
-                )}
-                <DataTable
-                    key={JSON.stringify(transactionsQuery.queryKey)}
-                    filterKey="payee"
-                    filterPlaceholder="Search by payee"
-                    columns={columns}
-                    data={transactions}
-                    onDelete={(row, onSuccess) => {
-                        const ids = row.map((r) => r.original.id)
-
-                        deleteTransactions.mutate({ ids }, { onSuccess })
-                    }}
-                    disabled={isDisabled}
-                    amountKey="amount"
-                    fetchNextPage={transactionsQuery.fetchNextPage}
-                    hasNextPage={
-                        transactionsQuery.hasNextPage &&
-                        !transactionsQuery.isFetchNextPageError
-                    }
-                    isFetchingNextPage={transactionsQuery.isFetchingNextPage}
-                    emptyState={
-                        <EmptyState
-                            icon={ArrowLeftRight}
-                            title="No transactions in this period"
-                            description="Add one by hand, import a CSV from your bank, or change the date range above."
-                            action={
-                                <Button
-                                    size="sm"
-                                    onClick={newTransaction.onOpen}
-                                >
-                                    <Plus className="size-4" /> Add transaction
-                                </Button>
-                            }
-                        />
-                    }
-                />
+                <History />{' '}
             </ListCard>
         </>
     )

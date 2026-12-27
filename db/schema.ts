@@ -26,6 +26,8 @@ export const accountsRelations = relations(accounts, ({ many }) => ({
 export const insertAccountSchema = createInsertSchema(accounts)
 
 export const categories = pgTable('categories', {
+    icon: text('icon'),
+    color: text('color'),
     id: text('id').primaryKey(),
     name: text('name').notNull(),
     userId: text('user_id').notNull(),
@@ -35,7 +37,14 @@ export const categoriesRelations = relations(categories, ({ many }) => ({
     transactions: many(transactions),
 }))
 
-export const insertCategorySchema = createInsertSchema(categories)
+export const insertCategorySchema = createInsertSchema(categories, {
+    icon: z.string().max(8).nullable().optional(),
+    color: z
+        .string()
+        .regex(/^#[a-f0-9]{6}$/i)
+        .nullable()
+        .optional(),
+})
 
 // Goals: periodic targets (save up, pay off, allowance) tracked over periods.
 export const goalKind = pgEnum('goal_kind', ['save', 'payoff', 'allowance'])
@@ -142,6 +151,7 @@ export const transactions = pgTable(
     {
         id: text('id').primaryKey(),
         amount: integer('amount').notNull(),
+        source: text('source').notNull().default('legacy'),
         payee: text('payee'),
         notes: text('notes'),
         date: timestamp('date', { mode: 'date' }).notNull(),

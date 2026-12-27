@@ -1,3 +1,4 @@
+import { Recent } from '@/features/transactions/components/history'
 import { DataCharts } from '@/components/data-charts'
 import { DataGrid } from '@/components/data-grid'
 import { QuickTransactionEntry } from '@/components/quick-transaction-entry'
@@ -8,6 +9,7 @@ export default function Home() {
             <QuickTransactionEntry />
             <DataGrid />
             <DataCharts />
+            <Recent />
         </div>
     )
 }

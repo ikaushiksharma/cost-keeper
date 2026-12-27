@@ -1,5 +1,6 @@
 import { format, parseISO } from 'date-fns'
 import { Plus, TrendingUp } from 'lucide-react'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
     Area,
@@ -36,6 +37,8 @@ const compact = new Intl.NumberFormat('en-IN', {
 const shortDate = (date: string) => format(parseISO(date), 'd MMM')
 
 export const Chart = ({ data = [] }: { data?: Day[] }) => {
+    const params = useSearchParams()
+    const router = useRouter()
     const [view, setView] = useState<View>('daily')
     const newTransaction = useNewTransaction()
     const flow = view === 'flow'
@@ -127,6 +130,27 @@ export const Chart = ({ data = [] }: { data?: Day[] }) => {
                             <ComposedChart
                                 accessibilityLayer
                                 data={points}
+                                className="cursor-pointer"
+                                onClick={(state) => {
+                                    const date =
+                                        points[Number(state.activeTooltipIndex)]
+                                            ?.date
+                                    if (date)
+                                        router.push(
+                                            '/transactions?' +
+                                                new URLSearchParams({
+                                                    ...Object.fromEntries(
+                                                        params
+                                                    ),
+                                                    home: '1',
+                                                    from: date,
+                                                    to: date,
+                                                    ...(flow
+                                                        ? {}
+                                                        : { kind: 'expense' }),
+                                                })
+                                        )
+                                }}
                                 margin={{
                                     top: 8,
                                     right: 8,

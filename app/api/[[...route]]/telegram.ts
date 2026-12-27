@@ -645,6 +645,7 @@ async function handleTransactionMessage(
         await db
             .insert(transactions)
             .values({
+                source: 'telegram',
                 id: createId(),
                 amount: parsed.amount,
                 payee: `${parsed.payee || parsed.categoryHint} (via TG)`,
