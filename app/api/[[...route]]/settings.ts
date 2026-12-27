@@ -1,10 +1,11 @@
 import { db } from '@/db/drizzle'
-import { settings } from '@/db/schema'
+import { accounts, categories, settings } from '@/db/schema'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { ownsRows } from '@/lib/ownership'
 import { DEFAULT_SETTINGS, upsertSettings } from '@/lib/settings'
 
 const app = new Hono()
@@ -45,6 +46,24 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401)
+            }
+
+            if (
+                !(await ownsRows(
+                    accounts,
+                    auth.userId,
+                    values.defaultAccountId
+                )) ||
+                !(await ownsRows(
+                    categories,
+                    auth.userId,
+                    values.defaultCategoryId
+                ))
+            ) {
+                return ctx.json(
+                    { error: 'Account or category not found.' },
+                    404
+                )
             }
 
             await upsertSettings(auth.userId, values)

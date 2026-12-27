@@ -137,7 +137,7 @@ export const ContributionSheet = () => {
                                     { name },
                                     {
                                         onSuccess: (res) => {
-                                            if ('data' in res)
+                                            if ('data' in res && res.data)
                                                 setAccountId(res.data.id)
                                         },
                                     }

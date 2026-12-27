@@ -6,6 +6,7 @@ const isProtectedRoute = createRouteMatcher([
     '/transactions(.*)',
     '/accounts(.*)',
     '/categories(.*)',
+    '/goals(.*)',
     '/settings(.*)',
 ])
 

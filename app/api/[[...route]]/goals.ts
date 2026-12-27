@@ -14,7 +14,9 @@ import {
     goals,
     transactions,
 } from '@/db/schema'
-import { APP_TIME_ZONE, DEFAULT_CARRY } from '@/lib/goals'
+import { DEFAULT_CARRY } from '@/lib/goals'
+import { ownsRows } from '@/lib/ownership'
+import { transactionDay } from '@/lib/transaction-day'
 
 const kindSchema = z.enum(['save', 'payoff', 'allowance'])
 const cadenceSchema = z.enum([
@@ -56,10 +58,6 @@ const goalFieldsSchema = z.object({
 const idParam = z.object({ id: z.string() })
 const periodParam = z.object({ id: z.string(), periodId: z.string() })
 
-// A transaction's calendar day in the app time zone. Dates are stored as UTC
-// instants (midnight IST is 18:30 the day before), so compare on this.
-const txDay = sql`(${transactions.date} at time zone 'UTC' at time zone ${sql.raw(`'${APP_TIME_ZONE}'`)})::date`
-
 // neon-http has no interactive transactions; db.batch runs these atomically.
 // Typed as a list so optional statements can be spread in conditionally.
 function runBatch(queries: BatchItem<'pg'>[]) {
@@ -73,19 +71,6 @@ async function findGoal(userId: string, id: string) {
         .from(goals)
         .where(and(eq(goals.userId, userId), eq(goals.id, id)))
     return goal
-}
-
-async function ownsRow(
-    table: typeof accounts | typeof categories,
-    userId: string,
-    id: string | null | undefined
-) {
-    if (!id) return true
-    const [row] = await db
-        .select({ id: table.id })
-        .from(table)
-        .where(and(eq(table.userId, userId), eq(table.id, id)))
-    return !!row
 }
 
 async function hasOverlap(
@@ -169,7 +154,7 @@ export async function loadGoals(
             and(
                 eq(transactions.goalId, goalPeriods.goalId),
                 eq(transactions.goalRole, 'contribution'),
-                sql`${txDay} between ${goalPeriods.startsOn} and ${goalPeriods.endsOn}`
+                sql`${transactionDay} between ${goalPeriods.startsOn} and ${goalPeriods.endsOn}`
             )
         )
         .where(
@@ -221,7 +206,7 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401)
             }
             const { goalId } = ctx.req.valid('query')
-            const month = sql<string>`to_char(${txDay}, 'YYYY-MM')`
+            const month = sql<string>`to_char(${transactionDay}, 'YYYY-MM')`
 
             const data = await db
                 .select({
@@ -276,8 +261,8 @@ const app = new Hono()
             const { period, ...values } = ctx.req.valid('json')
 
             if (
-                !(await ownsRow(accounts, auth.userId, values.accountId)) ||
-                !(await ownsRow(categories, auth.userId, values.categoryId))
+                !(await ownsRows(accounts, auth.userId, values.accountId)) ||
+                !(await ownsRows(categories, auth.userId, values.categoryId))
             ) {
                 return ctx.json(
                     { error: 'Account or category not found.' },
@@ -372,8 +357,8 @@ const app = new Hono()
             const values = ctx.req.valid('json')
 
             if (
-                !(await ownsRow(accounts, auth.userId, values.accountId)) ||
-                !(await ownsRow(categories, auth.userId, values.categoryId))
+                !(await ownsRows(accounts, auth.userId, values.accountId)) ||
+                !(await ownsRows(categories, auth.userId, values.categoryId))
             ) {
                 return ctx.json(
                     { error: 'Account or category not found.' },
@@ -587,8 +572,8 @@ const app = new Hono()
                         eq(accounts.userId, auth.userId),
                         eq(transactions.goalId, id),
                         eq(transactions.goalRole, 'contribution'),
-                        from ? sql`${txDay} >= ${from}` : undefined,
-                        to ? sql`${txDay} <= ${to}` : undefined
+                        from ? sql`${transactionDay} >= ${from}` : undefined,
+                        to ? sql`${transactionDay} <= ${to}` : undefined
                     )
                 )
                 .orderBy(desc(transactions.date))
@@ -632,7 +617,7 @@ const app = new Hono()
                     400
                 )
             }
-            if (!(await ownsRow(accounts, auth.userId, accountId))) {
+            if (!(await ownsRows(accounts, auth.userId, accountId))) {
                 return ctx.json({ error: 'Account not found.' }, 400)
             }
 

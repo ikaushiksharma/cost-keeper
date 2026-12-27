@@ -379,9 +379,12 @@ export const GoalSheet = () => {
                                             { name: accountName },
                                             {
                                                 onSuccess: (res) => {
-                                                    if ('data' in res)
+                                                    if (
+                                                        'data' in res &&
+                                                        res.data
+                                                    )
                                                         setAccountId(
-                                                            res.data.id
+                                                            res.data?.id
                                                         )
                                                 },
                                             }

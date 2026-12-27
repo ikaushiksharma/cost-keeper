@@ -1,6 +1,6 @@
 import { db } from '@/db/drizzle'
 import { accounts, categories, goals, transactions } from '@/db/schema'
-import { APP_TIME_ZONE } from '@/lib/goals'
+import { today, transactionDay as day } from '@/lib/transaction-day'
 import { fillMissingDays } from '@/lib/utils'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
@@ -30,12 +30,10 @@ const app = new Hono().get(
 
         // The ledger stores UTC instants. Use the same calendar day as goals
         // for both the inclusive filter and the daily aggregates.
-        const today = new Intl.DateTimeFormat('en-CA', {
-            timeZone: APP_TIME_ZONE,
-        }).format(new Date())
-        const startDate = from ? parseISO(from) : startOfMonth(parseISO(today))
-        const endDate = parseISO(to || today)
-        const day = sql`(${transactions.date} at time zone 'UTC' at time zone ${sql.raw(`'${APP_TIME_ZONE}'`)})::date`
+        const startDate = from
+            ? parseISO(from)
+            : startOfMonth(parseISO(today()))
+        const endDate = parseISO(to || today())
 
         const summaryFilter = and(
             eq(accounts.userId, auth.userId),

@@ -43,6 +43,11 @@ After deploying your app, call the setup endpoint to configure the Telegram webh
 curl -X POST https://your-app-url.com/api/telegram/setup
 ```
 
+This also registers a secret that Telegram sends with every message; the webhook
+refuses requests without it. Call the endpoint again whenever you change
+`TELEGRAM_BOT_TOKEN`, and once when upgrading from a version without the secret.
+Until then the bot will not answer.
+
 Or in development, use ngrok to expose your local server and then call:
 
 ```bash
@@ -73,7 +78,6 @@ Before adding transactions, set your default account and category:
 Simply send a natural language message to the bot:
 
 -   **Expenses:**
-
     -   "Spent $50 on groceries"
     -   "Coffee at Starbucks $5.50"
     -   "Paid $200 for electricity bill"

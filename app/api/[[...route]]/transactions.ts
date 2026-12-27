@@ -1,7 +1,7 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { createId } from '@paralleldrive/cuid2'
-import { endOfMonth, parse, startOfMonth, subMonths } from 'date-fns'
+import { endOfMonth, format, parseISO, startOfMonth, subMonths } from 'date-fns'
 import {
     and,
     desc,
@@ -27,6 +27,8 @@ import {
     transactions,
 } from '@/db/schema'
 import { parseTransactionMessage } from '@/lib/gemini'
+import { ownsRows } from '@/lib/ownership'
+import { today, transactionDay } from '@/lib/transaction-day'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -61,13 +63,9 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401)
             }
 
-            const defaultTo = new Date()
-            const defaultFrom = startOfMonth(defaultTo)
-
-            const startDate = from
-                ? parse(from, 'yyyy-MM-dd', new Date())
-                : defaultFrom
-            const endDate = to ? parse(to, 'yyyy-MM-dd', new Date()) : defaultTo
+            // Calendar days, both inclusive, as on the dashboard.
+            const lastDay = to || today()
+            const firstDay = from || `${today().slice(0, 8)}01`
 
             const pageSize = limit ? parseInt(limit, 10) : DEFAULT_PAGE_SIZE
             const pageOffset = offset ? parseInt(offset, 10) : 0
@@ -104,11 +102,12 @@ const app = new Hono()
                             isNull(transactions.goalRole),
                             ne(transactions.goalRole, 'target')
                         ),
-                        gte(transactions.date, startDate),
-                        lte(transactions.date, endDate)
+                        gte(transactionDay, firstDay),
+                        lte(transactionDay, lastDay)
                     )
                 )
-                .orderBy(desc(transactions.date))
+                // The id breaks ties, so paging never repeats or skips a row.
+                .orderBy(desc(transactions.date), desc(transactions.id))
                 .limit(pageSize + 1) // Fetch one extra to check if there are more
                 .offset(pageOffset)
 
@@ -129,9 +128,9 @@ const app = new Hono()
             return ctx.json({ error: 'Unauthorized.' }, 401)
         }
 
-        const now = new Date()
-        const lastMonthStart = startOfMonth(subMonths(now, 1))
-        const lastMonthEnd = endOfMonth(subMonths(now, 1))
+        const lastMonth = subMonths(parseISO(today()), 1)
+        const firstDay = format(startOfMonth(lastMonth), 'yyyy-MM-dd')
+        const lastDay = format(endOfMonth(lastMonth), 'yyyy-MM-dd')
 
         const data = await db
             .select({
@@ -151,8 +150,8 @@ const app = new Hono()
             .where(
                 and(
                     eq(accounts.userId, auth.userId),
-                    gte(transactions.date, lastMonthStart),
-                    lte(transactions.date, lastMonthEnd),
+                    gte(transactionDay, firstDay),
+                    lte(transactionDay, lastDay),
                     gt(transactions.amount, 0),
                     isNull(transactions.goalId)
                 )
@@ -220,6 +219,16 @@ const app = new Hono()
                 return ctx.json({ error: 'Unauthorized.' }, 401)
             }
 
+            if (
+                !(await ownsRows(accounts, auth.userId, values.accountId)) ||
+                !(await ownsRows(categories, auth.userId, values.categoryId))
+            ) {
+                return ctx.json(
+                    { error: 'Account or category not found.' },
+                    404
+                )
+            }
+
             // Get category name if categoryId is provided
             let categoryName: string | null = null
             if (values.categoryId) {
@@ -257,6 +266,24 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401)
+            }
+
+            if (
+                !(await ownsRows(
+                    accounts,
+                    auth.userId,
+                    ...values.map((value) => value.accountId)
+                )) ||
+                !(await ownsRows(
+                    categories,
+                    auth.userId,
+                    ...values.map((value) => value.categoryId)
+                ))
+            ) {
+                return ctx.json(
+                    { error: 'Account or category not found.' },
+                    404
+                )
             }
 
             const data = await db
@@ -342,6 +369,16 @@ const app = new Hono()
 
             if (!auth?.userId) {
                 return ctx.json({ error: 'Unauthorized.' }, 401)
+            }
+
+            if (
+                !(await ownsRows(accounts, auth.userId, values.accountId)) ||
+                !(await ownsRows(categories, auth.userId, values.categoryId))
+            ) {
+                return ctx.json(
+                    { error: 'Account or category not found.' },
+                    404
+                )
             }
 
             const transactionsToUpdate = db.$with('transactions_to_update').as(
@@ -495,7 +532,8 @@ const app = new Hono()
             }
 
             // Find matching account or use default
-            let accountId = defaultAccountId || null
+            let accountId =
+                userAccounts.find((a) => a.id === defaultAccountId)?.id ?? null
             if (parsed.accountHint) {
                 const accountHint = parsed.accountHint.toLowerCase()
                 const matchingAccount = userAccounts.find(
@@ -514,7 +552,9 @@ const app = new Hono()
             }
 
             // Find matching category or use default
-            let categoryId = defaultCategoryId || null
+            let categoryId =
+                userCategories.find((c) => c.id === defaultCategoryId)?.id ??
+                null
             if (parsed.categoryHint) {
                 const categoryHint = parsed.categoryHint.toLowerCase()
                 const matchingCategory = userCategories.find(

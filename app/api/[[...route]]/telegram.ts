@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { db } from '@/db/drizzle'
@@ -21,6 +21,12 @@ import {
     setWebhook,
     type TelegramCallbackQuery,
 } from '@/lib/telegram'
+import {
+    createLinkCode,
+    isTelegramRequest,
+    readLinkCode,
+    webhookSecret,
+} from '@/lib/telegram-auth'
 
 const HELP_MESSAGE = `🤑 *Cost Keeper Bot*
 
@@ -49,6 +55,11 @@ I'll use your defaults if not specified\\.`
 const app = new Hono()
     // Webhook endpoint for Telegram
     .post('/webhook', async (ctx) => {
+        const secret = ctx.req.header('X-Telegram-Bot-Api-Secret-Token')
+        if (!(await isTelegramRequest(secret))) {
+            return ctx.json({ error: 'Unauthorized.' }, 401)
+        }
+
         const body = await ctx.req.json()
         const update = parseUpdate(body)
 
@@ -80,25 +91,18 @@ const app = new Hono()
     // Setup webhook (call this once to configure)
     .post('/setup', async (ctx) => {
         const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/telegram/webhook`
-        const success = await setWebhook(webhookUrl)
+        const success = await setWebhook(webhookUrl, await webhookSecret())
         return ctx.json({ success, webhookUrl })
     })
-    // Generate a link code for a user
-    .post('/generate-link', async (ctx) => {
-        // This endpoint should be called from your app with Clerk auth
-        const { userId, telegramCode } = await ctx.req.json()
+    // Generate a link code for the signed-in user
+    .post('/generate-link', clerkMiddleware(), async (ctx) => {
+        const auth = getAuth(ctx)
 
-        if (!userId || !telegramCode) {
-            return ctx.json({ error: 'Missing userId or telegramCode' }, 400)
+        if (!auth?.userId) {
+            return ctx.json({ error: 'Unauthorized.' }, 401)
         }
 
-        // Store the code temporarily (in production, use Redis or similar)
-        // For simplicity, we'll encode it in the code itself
-        const linkCode = Buffer.from(
-            JSON.stringify({ userId, exp: Date.now() + 10 * 60 * 1000 })
-        ).toString('base64url')
-
-        return ctx.json({ linkCode })
+        return ctx.json({ linkCode: await createLinkCode(auth.userId) })
     })
     // Get telegram link status for the authenticated user
     .get('/status', clerkMiddleware(), async (ctx) => {
@@ -182,20 +186,19 @@ async function handleLinkCommand(
     }
 
     try {
-        // Decode and validate the link code
-        const decoded = JSON.parse(
-            Buffer.from(code, 'base64url').toString('utf-8')
-        )
+        const link = await readLinkCode(code)
 
-        if (decoded.exp < Date.now()) {
+        if ('error' in link) {
             await sendMessage(
                 chatId,
-                '❌ This link code has expired. Please generate a new one.'
+                link.error === 'expired'
+                    ? '❌ This link code has expired. Please generate a new one.'
+                    : '❌ Invalid link code. Please generate a new one from the app.'
             )
             return
         }
 
-        const userId = decoded.userId
+        const { userId } = link
 
         // Check if already linked
         const existing = await db
@@ -424,7 +427,12 @@ async function handleCallbackQuery(callbackQuery: TelegramCallbackQuery) {
         const [account] = await db
             .select({ id: accounts.id, name: accounts.name })
             .from(accounts)
-            .where(eq(accounts.id, accountId))
+            .where(
+                and(
+                    eq(accounts.userId, user.userId),
+                    eq(accounts.id, accountId)
+                )
+            )
 
         if (!account) {
             await answerCallbackQuery(queryId, {
@@ -475,7 +483,12 @@ async function handleCallbackQuery(callbackQuery: TelegramCallbackQuery) {
         const [category] = await db
             .select({ id: categories.id, name: categories.name })
             .from(categories)
-            .where(eq(categories.id, categoryId))
+            .where(
+                and(
+                    eq(categories.userId, user.userId),
+                    eq(categories.id, categoryId)
+                )
+            )
 
         if (!category) {
             await answerCallbackQuery(queryId, {
