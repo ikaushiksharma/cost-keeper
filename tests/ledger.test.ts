@@ -397,3 +397,276 @@ test('future inflows stay out of available funds and account filters scope reser
     expect(p.daily).toBe(0)
     expect(p.forecast).toBe(5000)
 })
+
+const ledgerApi = (await import('../app/api/[[...route]]/ledger')).default
+const reportsApi = (await import('../app/api/[[...route]]/reports')).default
+const accountsApi = (await import('../app/api/[[...route]]/accounts')).default
+function send(body: unknown) {
+    return {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+    }
+}
+const act = (body: unknown) => ledgerApi.request('/', send(body))
+const date = '2028-02-02'
+async function balances() {
+    const result = await (await accountsApi.request('/')).json()
+    return Object.fromEntries(result.data.map((a) => [a.id, a.balance]))
+}
+async function overview(path = '/') {
+    const r = await reportsApi.request(path)
+    expect(r.status).toBe(200)
+    return (await r.json()).data
+}
+test('balances include opening and adjustments, ignore future entries and target markers, transfer atomically', async () => {
+    await pg.exec(`update accounts set opening=70000 where id='bank';
+ insert into transactions(id,date,account_id,amount,goal_id,goal_role) values
+ ('t','2028-02-01','bank',4000,'save','target'),('future','2028-03-01','bank',10000,null,null)`)
+    const transfer = {
+        action: 'transfer',
+        from: 'bank',
+        to: 'hidden',
+        amount: 50000,
+        date,
+    }
+    expect((await act({ ...transfer, to: 'bank' })).status).toBe(400)
+    expect((await act({ ...transfer, to: 'other' })).status).toBe(400)
+    expect((await act(transfer)).status).toBe(200)
+    expect(
+        (
+            await act({
+                action: 'adjust',
+                account: 'bank',
+                amount: -2000,
+                date,
+                reason: 'Statement correction',
+            })
+        ).status
+    ).toBe(200)
+    expect(await balances()).toEqual({ bank: 18000, hidden: 50000 })
+    expect((await overview()).current.spent).toBe(0)
+    expect((await plan()).plan.income).toBe(0)
+    const transferRows = (
+        await (await transactions.request('/?source=transfer')).json()
+    ).data
+    expect(transferRows[0].linkedId).toBe(transferRows[1].id)
+    expect(
+        (
+            await transactions.request(`/${transferRows[0].id}`, {
+                method: 'DELETE',
+            })
+        ).status
+    ).toBe(200)
+    expect(await balances()).toEqual({ bank: 68000, hidden: 0 })
+})
+test('partial credits reduce spending, cap concurrent returns, reopen after deleting a refund', async () => {
+    await pg.exec(
+        `insert into transactions(id,date,account_id,amount,category_id,payee) values ('buy','2028-02-01','bank',-3000000,'food','Market'),('foreign','2028-02-02','other',-3000000,null,'Other')`
+    )
+    const refund = { action: 'refund', date, original: 'buy', amount: 1000000 }
+    expect((await act({ ...refund, original: 'foreign' })).status).toBe(409)
+    expect((await act(refund)).status).toBe(200)
+    expect((await totals()).expensesAmount).toBe(-2000000)
+    expect((await totals()).incomeAmount).toBe(0)
+    expect((await plan()).plan.byCategory.food).toBe(2000000)
+    const { current } = await overview()
+    expect(current.spent).toBe(2000000)
+    expect(current.largest[0].net).toBe(2000000)
+    expect(current.merchants[0].value).toBe(2000000)
+    const pair = await Promise.all([
+        act({ ...refund, amount: 1500000 }),
+        act({ ...refund, amount: 1500000 }),
+    ])
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 409])
+    const refunds = (
+        await (await transactions.request('/?source=refund')).json()
+    ).data
+    expect(
+        (await post('/bulk-delete', { ids: refunds.map((r) => r.id) })).status
+    ).toBe(200)
+    expect((await act({ ...refund, amount: 3000000 })).status).toBe(200)
+    expect((await totals()).expensesAmount).toBe(0)
+})
+test('settling linked claims posts once and deleting the settlement reopens the claim', async () => {
+    await pg.exec(
+        "insert into transactions(id,date,account_id,amount) values ('bill','2028-02-01','bank',-30000)"
+    )
+    expect(
+        (
+            await act({
+                action: 'track',
+                person: 'K',
+                amount: 14000,
+                original: 'bill',
+            })
+        ).status
+    ).toBe(200)
+    const read = async () =>
+        (await (await ledgerApi.request('/')).json()).data[0]
+    const settle = {
+        action: 'settle',
+        id: (await read()).id,
+        account: 'bank',
+        date,
+    }
+    expect((await act(settle)).status).toBe(200)
+    expect((await act(settle)).status).toBe(409)
+    expect((await totals()).expensesAmount).toBe(-16000)
+    await transactions.request(`/${(await read()).settled}`, {
+        method: 'DELETE',
+    })
+    expect((await read()).settled).toBeNull()
+    expect((await act(settle)).status).toBe(200)
+})
+test('goal withdrawals reduce progress, linked accounts receive savings and allowances count as expense', async () => {
+    await pg.exec(`update goals set category_id='food';insert into goals(id,user_id,name,kind,account_id,category_id) values('fun','demo','Leisure','allowance','bank','food');
+ insert into goal_periods(id,goal_id,starts_on,ends_on,target_amount) values('p','save','2028-02-01','2028-02-29',100000)`)
+    for (const [amount, reverse] of [
+        [20000, false],
+        [5000, true],
+    ] as const) {
+        expect(
+            (
+                await goals.request(
+                    '/save/contributions',
+                    send({ amount, reverse, date, destination: 'hidden' })
+                )
+            ).status
+        ).toBe(200)
+    }
+    expect(
+        (
+            await goals.request(
+                '/fun/contributions',
+                send({ amount: 8000, date })
+            )
+        ).status
+    ).toBe(200)
+    const goal = (await (await goals.request('/save')).json()).data
+    expect(goal.periods[0].done).toBe(15000)
+    expect(await balances()).toEqual({ bank: -23000, hidden: 15000 })
+    expect((await totals()).expensesAmount).toBe(-8000)
+    expect((await plan()).plan.available).toBe(-23000)
+    expect((await overview()).current.spent).toBe(8000)
+})
+test('monthly and annual comparisons use elapsed periods in IST and full past months', async () => {
+    await pg.exec(
+        `insert into transactions(id,date,account_id,amount) values ('a','2028-01-12','bank',-2000),('b','2028-01-13','bank',-500),('c','2028-01-31 18:30','bank',-1000),('d','2028-02-10','bank',5000),('e','2027-02-12','bank',-900)`
+    )
+    const { current, previous, yearAgo, trends } = await overview()
+    expect(current.noSpend).toBe(11)
+    expect(current.rate).toBe(80)
+    expect(current.days[0].spent).toBe(1000)
+    expect(previous.spent).toBe(2000)
+    expect(yearAgo.spent).toBe(900)
+    expect(trends.length).toBe(12)
+    const yearly = await overview('/?annual=1')
+    expect(yearly.previous.to).toBe('2027-02-12')
+    expect(yearly.current.spent).toBe(3500)
+    expect((await overview('/?month=2027-02')).current.days.length).toBe(28)
+})
+
+test('linked accounts must be archived or unlinked before a single or bulk delete', async () => {
+    const pair = {
+        action: 'transfer',
+        from: 'bank',
+        to: 'hidden',
+        amount: 5000,
+        date,
+    }
+    expect((await act(pair)).status).toBe(200)
+    expect(
+        (await accountsApi.request('/bank', { method: 'DELETE' })).status
+    ).toBe(409)
+    expect(
+        (
+            await accountsApi.request(
+                '/bulk-delete',
+                send({ ids: ['bank', 'hidden'] })
+            )
+        ).status
+    ).toBe(409)
+    expect(
+        (
+            await accountsApi.request('/bank', {
+                ...send({
+                    name: 'Bank',
+                    type: 'Credit card',
+                    opening: -12500,
+                    archived: true,
+                }),
+                method: 'PATCH',
+            })
+        ).status
+    ).toBe(200)
+    expect(await balances()).toEqual({ bank: -17500, hidden: 5000 })
+    expect((await act(pair)).status).toBe(400)
+    const transfer = (
+        await (await transactions.request('/?source=transfer')).json()
+    ).data[0]
+    const patch = {
+        date,
+        accountId: 'bank',
+        amount: 5000,
+        payee: 'Other',
+        categoryId: 'food',
+        notes: null,
+    }
+    expect(
+        (
+            await transactions.request(`/${transfer.id}`, {
+                ...send(patch),
+                method: 'PATCH',
+            })
+        ).status
+    ).not.toBe(200)
+    expect((await post('/bulk-delete', { ids: [transfer.id] })).status).toBe(
+        200
+    )
+    expect(
+        (await accountsApi.request('/bank', { method: 'DELETE' })).status
+    ).toBe(200)
+})
+test('standalone IOUs settle in either direction and never count as income', async () => {
+    for (const amount of [-6000, 2500]) {
+        expect(
+            (await act({ action: 'track', person: 'Dinner', amount })).status
+        ).toBe(200)
+        const claim = (await (await ledgerApi.request('/')).json()).data.find(
+            (r) => !r.settled
+        )
+        expect(
+            (
+                await act({
+                    action: 'settle',
+                    id: claim.id,
+                    account: 'bank',
+                    date,
+                })
+            ).status
+        ).toBe(200)
+    }
+    expect((await totals()).incomeAmount).toBe(0)
+    expect((await totals()).expensesAmount).toBe(-3500)
+    expect((await balances()).bank).toBe(-3500)
+})
+test('refund-only periods report a credit and exclude it from copy income and spend days', async () => {
+    await pg.exec(
+        "insert into transactions(id,date,account_id,amount,category_id) values ('old','2028-01-15','bank',-50000,'food')"
+    )
+    expect(
+        (await act({ action: 'refund', original: 'old', amount: 45000, date }))
+            .status
+    ).toBe(200)
+    const { current } = await overview()
+    expect(current.spent).toBe(-45000)
+    expect(current.noSpend).toBe(12)
+    expect(current.rate).toBeNull()
+    expect((await plan()).plan.available).toBe(45000)
+    expect((await totals()).incomeAmount).toBe(0)
+    setSystemTime(new Date('2028-03-02T12:00:00Z'))
+    expect(
+        (await (await transactions.request('/last-month-income')).json()).data
+    ).toHaveLength(0)
+})

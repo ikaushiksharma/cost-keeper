@@ -5,6 +5,15 @@ import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 
+const reportBundle = await build({
+    entryPoints: ['lib/reports.ts'],
+    bundle: true,
+    format: 'esm',
+    write: false,
+})
+const { report } = await import(
+    `data:text/javascript;base64,${Buffer.from(reportBundle.outputFiles[0].contents).toString('base64')}`
+)
 const bundle = await build({
     stdin: {
         loader: 'tsx',
@@ -13,6 +22,8 @@ const bundle = await build({
             import {createRoot} from 'react-dom/client'
             import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
             import {Toaster} from 'sonner'
+            import Reports from './app/(dashboard)/reports/page'
+            import Accounts from './app/(dashboard)/accounts/page'
             import Planning from './app/(dashboard)/planning/page'
             import {HomePlan} from './features/planning/plan'
             import Transactions from './app/(dashboard)/transactions/page'
@@ -25,7 +36,7 @@ import {DataCharts} from './components/data-charts'
             createRoot(document.getElementById('root')).render(
                 <QueryClientProvider client={client}>
                     <Toaster/>
-                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
+                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/accounts'?<Accounts/>:location.pathname==='/reports'?<Reports/>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
                 </QueryClientProvider>
             )
         `,
@@ -155,7 +166,51 @@ try {
                       categories: [{ id: 'f', name: 'Food', value: 129990 }],
                       days: [],
                   })
-        if (path === '/api/accounts') return reply([{ id: 'a', name: 'Cash' }])
+        if (path === '/api/accounts')
+            return reply([
+                {
+                    id: 'a',
+                    name: 'Cash',
+                    opening: 0,
+                    balance: 40000,
+                    type: 'Cash',
+                },
+                {
+                    id: 'b',
+                    name: 'Bank',
+                    type: 'Savings',
+                    balance: 30000,
+                    opening: 20000,
+                },
+            ])
+        if (path === '/api/ledger') {
+            if (request.method() === 'POST') {
+                posted = request.postDataJSON()
+                return route.fulfill({ json: { ok: true } })
+            }
+            return reply([
+                { id: 'owed', person: 'Taylor', amount: 13000, settled: null },
+            ])
+        }
+        if (path === '/api/reports') {
+            return reply(
+                report(
+                    [
+                        {
+                            id: 'r',
+                            payee: 'Market',
+                            day: '2028-02-01',
+                            category: 'Food',
+                            amount: -123450,
+                            isIncome: false,
+                        },
+                    ],
+                    '2028-02',
+                    '2028-02-12',
+                    new URL(request.url()).searchParams.get('annual') === '1'
+                )
+            )
+        }
         if (path === '/api/categories')
             return reply([{ id: 'f', name: 'Food' }])
         if (path === '/api/transactions') return reply(records)
@@ -345,6 +400,56 @@ try {
     console.log(
         'Budget thresholds, adjusted confirmation and schedule editor passed at four widths'
     )
+    await render('/reports')
+    await page.getByText('Daily spending').waitFor()
+    assert.match(
+        await page.locator('a[title]').first().getAttribute('href'),
+        /from=2028-02-01/
+    )
+    await page.getByLabel('Trend length').selectOption('12')
+    for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 780 })
+        assert.equal(
+            await page.evaluate(
+                () => document.documentElement.scrollWidth - innerWidth
+            ),
+            0
+        )
+    }
+    await page
+        .getByRole('combobox', { name: 'Report', exact: true })
+        .selectOption('annual')
+    await page.getByText('Year by month').waitFor()
+    console.log('Monthly comparison, heatmap link and annual report passed')
+    await page.setViewportSize({ width: 360, height: 720 })
+    await render('/accounts')
+    console.log('Accounts rendered')
+    await page.getByText('Combined balance', { exact: false }).waitFor()
+    await page.getByText('Transfer', { exact: true }).click()
+    const panel = page.getByRole('dialog')
+    await panel.locator('[name=from]').selectOption('a')
+    await panel.locator('[name=to]').selectOption('b')
+    await panel.locator('[name=amount]').fill('23.50')
+    await panel.getByRole('button', { name: 'Transfer money' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.amount, 23500)
+    assert.equal(posted.to, 'b')
+    console.log('Transfer posted')
+    await page.getByRole('button', { name: 'Settle', exact: true }).click()
+    await panel.locator('[name=account]').selectOption('b')
+    await panel.getByRole('button', { name: 'Mark as settled' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.id, 'owed')
+    records[0].date = '2024-01-01'
+    await render('/transactions')
+    await page.getByRole('button', { name: 'Row actions' }).first().click()
+    await page.getByText('Record refund').click()
+    await panel.locator('[name=amount]').fill('3.25')
+    await panel.getByRole('button', { name: 'Record refund' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.amount, 3250)
+    assert.equal(posted.original, 'b')
+    console.log('Transfer, settlement and partial refund passed')
     assert.deepEqual(exceptions, [])
 } finally {
     await browser.close()

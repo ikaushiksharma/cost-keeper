@@ -306,7 +306,9 @@ async function handleAccountsCommand(chatId: number, telegramId: string) {
     const userAccounts = await db
         .select({ id: accounts.id, name: accounts.name })
         .from(accounts)
-        .where(eq(accounts.userId, user.userId))
+        .where(
+            and(eq(accounts.userId, user.userId), eq(accounts.archived, false))
+        )
 
     if (userAccounts.length === 0) {
         await sendMessage(
@@ -372,7 +374,9 @@ async function handleSetDefaultsCommand(chatId: number, telegramId: string) {
     const userAccounts = await db
         .select({ id: accounts.id, name: accounts.name })
         .from(accounts)
-        .where(eq(accounts.userId, user.userId))
+        .where(
+            and(eq(accounts.userId, user.userId), eq(accounts.archived, false))
+        )
 
     if (userAccounts.length === 0) {
         await sendMessage(
@@ -553,7 +557,9 @@ async function handleTransactionMessage(
     const userAccounts = await db
         .select({ id: accounts.id, name: accounts.name })
         .from(accounts)
-        .where(eq(accounts.userId, user.userId))
+        .where(
+            and(eq(accounts.userId, user.userId), eq(accounts.archived, false))
+        )
 
     const userCategories = await db
         .select({ id: categories.id, name: categories.name })
@@ -595,7 +601,9 @@ async function handleTransactionMessage(
     }
 
     // Find matching account or use default from settings
-    let accountId = userSettings?.defaultAccountId || null
+    let accountId =
+        userAccounts.find((a) => a.id === userSettings?.defaultAccountId)?.id ||
+        null
     if (parsed.accountHint) {
         const accountHint = parsed.accountHint.toLowerCase()
         const matchingAccount = userAccounts.find(

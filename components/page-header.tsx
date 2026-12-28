@@ -11,6 +11,11 @@ const pages: Record<string, { title: string; description: string }> = {
         title: 'Transactions',
         description: 'Every entry in one place. Search, sort and edit.',
     },
+    '/reports': {
+        title: 'Reports',
+        description:
+            'Compare cash flow and explore daily spending across your accounts.',
+    },
     '/planning': {
         title: 'Financial plan',
         description: 'Manage payments and spending limits across all accounts.',

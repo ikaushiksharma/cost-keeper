@@ -19,7 +19,9 @@ export const AccountFilter = () => {
     const router = useRouter()
     const searchParams = useSearchParams()
 
-    const { data: summary, isLoading: isLoadingSummary } = useGetSummary()
+    const { data: summary, isLoading: isLoadingSummary } = useGetSummary(
+        pathname === '/'
+    )
 
     const accountId = searchParams.get('accountId') || 'all'
     const from = searchParams.get('from') || ''
@@ -45,7 +47,8 @@ export const AccountFilter = () => {
         router.push(url)
     }
 
-    const { data: accounts, isLoading: isLoadingAccounts } = useGetAccounts()
+    const { data: accounts, isLoading: isLoadingAccounts } =
+        useGetAccounts(true)
     const visibleAccounts =
         pathname === '/'
             ? accounts?.filter(

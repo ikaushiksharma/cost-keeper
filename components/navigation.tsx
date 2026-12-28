@@ -2,6 +2,7 @@
 
 import {
     ArrowLeftRight,
+    ChartColumn,
     CalendarDays,
     LayoutGrid,
     type LucideIcon,
@@ -27,6 +28,7 @@ type Route = {
 export const routes: Route[] = [
     { href: '/', label: 'Overview', icon: LayoutGrid },
     { href: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+    { href: '/reports', label: 'Reports', icon: ChartColumn, mobile: false },
     { href: '/planning', label: 'Plan', icon: CalendarDays },
     { href: '/goals', label: 'Goals', icon: Target },
     { href: '/accounts', label: 'Accounts', icon: WalletCards },
@@ -52,7 +54,7 @@ export const Navigation = () => {
                         href={route.href}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                            'h-9 rounded-full px-3.5 inline-flex items-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'h-9 rounded-full px-2.5 inline-flex items-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             active
                                 ? 'bg-primary text-primary-foreground'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-accent'

@@ -1,12 +1,25 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { today } from '@/lib/transaction-day'
 import { db } from '@/db/drizzle'
 import { accounts, insertAccountSchema } from '@/db/schema'
 
+// Avoid cascading from a deleted account into a different ledger. The
+// predicate covers both ends of transfers and cross-account reimbursements.
+function noExternalLinks(user: string, ids: string[]) {
+    return sql`not exists (
+ select 1 from transactions t join transactions other on other.id=t.linked_id
+ join accounts a on a.id=t.account_id
+ where a.user_id=${user} and other.account_id<>t.account_id
+ and (t.account_id in ${ids} or other.account_id in ${ids})
+ )`
+}
+const linkedMessage =
+    'This account has linked payments. Archive it or remove those payments first.'
 const app = new Hono()
     .get('/', clerkMiddleware(), async (ctx) => {
         const auth = getAuth(ctx)
@@ -18,8 +31,18 @@ const app = new Hono()
         const data = await db
             .select({
                 id: accounts.id,
+                firstDay: sql<
+                    string | null
+                >`(select to_char(min(t.date) at time zone 'UTC' at time zone 'Asia/Kolkata','YYYY-MM-DD') from transactions t where t.account_id=accounts.id and t.goal_role is distinct from 'target')`,
+                balance:
+                    sql`${accounts.opening}::bigint + coalesce((select sum(t.amount) from transactions t where t.account_id=accounts.id and t.goal_role is distinct from 'target' and t.date < ((${today()}::date+1)::timestamp at time zone 'Asia/Kolkata' at time zone 'UTC')),0)`.mapWith(
+                        Number
+                    ),
                 name: accounts.name,
                 excludeFromHome: accounts.excludeFromHome,
+                opening: accounts.opening,
+                type: accounts.type,
+                archived: accounts.archived,
             })
             .from(accounts)
             .where(eq(accounts.userId, auth.userId))
@@ -52,6 +75,9 @@ const app = new Hono()
                     id: accounts.id,
                     name: accounts.name,
                     excludeFromHome: accounts.excludeFromHome,
+                    opening: accounts.opening,
+                    type: accounts.type,
+                    archived: accounts.archived,
                 })
                 .from(accounts)
                 .where(
@@ -73,6 +99,9 @@ const app = new Hono()
             insertAccountSchema.pick({
                 name: true,
                 excludeFromHome: true,
+                opening: true,
+                type: true,
+                archived: true,
             })
         ),
         async (ctx) => {
@@ -100,7 +129,7 @@ const app = new Hono()
         zValidator(
             'json',
             z.object({
-                ids: z.array(z.string()),
+                ids: z.array(z.string()).min(1),
             })
         ),
         async (ctx) => {
@@ -116,13 +145,15 @@ const app = new Hono()
                 .where(
                     and(
                         eq(accounts.userId, auth.userId),
-                        inArray(accounts.id, values.ids)
+                        inArray(accounts.id, values.ids),
+                        noExternalLinks(auth.userId, values.ids)
                     )
                 )
                 .returning({
                     id: accounts.id,
                 })
 
+            if (!data.length) return ctx.json({ error: linkedMessage }, 409)
             return ctx.json({ data })
         }
     )
@@ -140,6 +171,9 @@ const app = new Hono()
             insertAccountSchema.pick({
                 name: true,
                 excludeFromHome: true,
+                opening: true,
+                type: true,
+                archived: true,
             })
         ),
         async (ctx) => {
@@ -194,14 +228,18 @@ const app = new Hono()
             const [data] = await db
                 .delete(accounts)
                 .where(
-                    and(eq(accounts.userId, auth.userId), eq(accounts.id, id))
+                    and(
+                        eq(accounts.userId, auth.userId),
+                        eq(accounts.id, id),
+                        noExternalLinks(auth.userId, [id])
+                    )
                 )
                 .returning({
                     id: accounts.id,
                 })
 
             if (!data) {
-                return ctx.json({ error: 'Not found.' }, 404)
+                return ctx.json({ error: linkedMessage }, 409)
             }
 
             return ctx.json({ data })

@@ -39,6 +39,9 @@ export const EditAccountSheet = () => {
 
     const defaultValues = accountQuery.data
         ? {
+              type: accountQuery.data.type,
+              opening: accountQuery.data.opening,
+              archived: accountQuery.data.archived,
               name: accountQuery.data.name,
               excludeFromHome: accountQuery.data.excludeFromHome,
           }

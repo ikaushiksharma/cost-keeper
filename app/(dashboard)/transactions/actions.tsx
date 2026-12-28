@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import type { Row } from '@/features/transactions/components/history'
+import { LedgerForm } from '@/features/accounts/components/ledger-tools'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -13,15 +16,27 @@ import { useConfirm } from '@/hooks/use-confirm'
 
 type ActionsProps = {
     id: string
+    row?: Row
+    locked?: boolean
+    day?: string
 }
 
-export const Actions = ({ id }: ActionsProps) => {
+export const Actions = ({ id, row, locked, day }: ActionsProps) => {
+    const remaining = row ? -row.amount - (row.returned || 0) : 0
+    const eligible =
+        row &&
+        remaining > 0 &&
+        !row.goalId &&
+        !['transfer', 'adjustment', 'goal-offset', 'reimbursement'].includes(
+            row.source
+        )
+    const [mode, set] = useState<'refund' | 'track'>()
     const deleteMutation = useDeleteTransaction(id)
     const { onOpen } = useOpenTransaction()
 
     const [ConfirmDialog, confirm] = useConfirm(
         'Delete this transaction?',
-        "This can't be undone.",
+        'Linked transfers, refunds and reimbursement records for a deleted purchase will also be removed.',
         { confirmLabel: 'Delete', destructive: true }
     )
 
@@ -36,6 +51,15 @@ export const Actions = ({ id }: ActionsProps) => {
     return (
         <>
             <ConfirmDialog />
+            {mode && (
+                <LedgerForm
+                    original={id}
+                    max={remaining}
+                    mode={mode}
+                    earliest={day}
+                    close={() => set(undefined)}
+                />
+            )}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button
@@ -48,13 +72,25 @@ export const Actions = ({ id }: ActionsProps) => {
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                        disabled={deleteMutation.isPending}
-                        onClick={() => onOpen(id)}
-                    >
-                        <Pencil className="size-4 mr-2" />
-                        Edit
-                    </DropdownMenuItem>
+                    {eligible && (
+                        <>
+                            <DropdownMenuItem onSelect={() => set('refund')}>
+                                Record refund
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => set('track')}>
+                                Track reimbursement
+                            </DropdownMenuItem>
+                        </>
+                    )}
+                    {!locked && (
+                        <DropdownMenuItem
+                            disabled={deleteMutation.isPending}
+                            onClick={() => onOpen(id)}
+                        >
+                            <Pencil className="size-4 mr-2" />
+                            Edit
+                        </DropdownMenuItem>
+                    )}
 
                     <DropdownMenuItem
                         disabled={deleteMutation.isPending}

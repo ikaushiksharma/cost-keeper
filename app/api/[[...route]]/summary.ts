@@ -1,3 +1,4 @@
+import { flow, expense, netIncome, netExpense } from '@/lib/ledger'
 import { db } from '@/db/drizzle'
 import { accounts, categories, goals, transactions } from '@/db/schema'
 import { today, transactionDay as day } from '@/lib/transaction-day'
@@ -5,7 +6,7 @@ import { fillMissingDays } from '@/lib/utils'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { format, parseISO, startOfMonth } from 'date-fns'
-import { and, desc, eq, gte, isNull, lt, lte, sql, sum } from 'drizzle-orm'
+import { and, desc, eq, gte, lte, sql, sum } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 
@@ -39,7 +40,7 @@ const app = new Hono().get(
             eq(accounts.userId, auth.userId),
             eq(accounts.excludeFromHome, false),
             accountId ? eq(transactions.accountId, accountId) : undefined,
-            isNull(transactions.goalId),
+            flow,
             gte(day, format(startDate, 'yyyy-MM-dd')),
             lte(day, format(endDate, 'yyyy-MM-dd'))
         )
@@ -53,7 +54,7 @@ const app = new Hono().get(
             .where(eq(accounts.userId, auth.userId))
             .groupBy(accounts.id)
             .having(sql`
-                count(${transactions.id}) = count(${transactions.goalId})
+                count(${transactions.id}) = count(${transactions.goalId}) and not exists(select 1 from goals g where g.account_id=${accounts.id} and g.kind='allowance') and not exists(select 1 from transactions x join goals g on x.goal_id=g.id where x.account_id=${accounts.id} and g.kind='allowance')
                 and (
                     count(${transactions.goalId}) > 0
                     or exists (
@@ -66,13 +67,8 @@ const app = new Hono().get(
 
         const periodTotals = db
             .select({
-                income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
-                    Number
-                ),
-                expenses:
-                    sql`SUM(CASE WHEN ${transactions.amount} < 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
-                        Number
-                    ),
+                income: netIncome.mapWith(Number),
+                expenses: sql`-${netExpense}`.mapWith(Number),
                 remaining: sum(transactions.amount).mapWith(Number),
             })
             .from(transactions)
@@ -85,25 +81,21 @@ const app = new Hono().get(
                 color: categories.color,
                 icon: categories.icon,
                 name: sql<string>`coalesce(${categories.name}, 'Uncategorized')`,
-                value: sql`SUM(ABS(${transactions.amount}))`.mapWith(Number),
+                value: netExpense.mapWith(Number),
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .leftJoin(categories, eq(transactions.categoryId, categories.id))
-            .where(and(summaryFilter, lt(transactions.amount, 0)))
+            .where(and(summaryFilter, expense))
             .groupBy(categories.id)
-            .orderBy(desc(sql`SUM(ABS(${transactions.amount}))`))
+            .having(sql`${netExpense}>0`)
+            .orderBy(desc(netExpense))
 
         const dailyTotals = db
             .select({
                 date: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
-                income: sql`SUM(CASE WHEN ${transactions.amount} >= 0 THEN ${transactions.amount} ELSE 0 END)`.mapWith(
-                    Number
-                ),
-                expenses:
-                    sql`SUM(CASE WHEN ${transactions.amount} < 0 THEN ABS(${transactions.amount}) ELSE 0 END)`.mapWith(
-                        Number
-                    ),
+                income: netIncome.mapWith(Number),
+                expenses: netExpense.mapWith(Number),
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))

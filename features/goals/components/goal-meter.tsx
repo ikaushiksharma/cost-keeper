@@ -19,7 +19,7 @@ export const GoalMeter = ({
     label,
     className,
 }: GoalMeterProps) => {
-    const pct = Math.min(progress.ratio, 1) * 100
+    const pct = Math.max(0, Math.min(progress.ratio, 1)) * 100
     const paceAt =
         progress.isCurrent && progress.required > 0
             ? Math.min(progress.expected / progress.required, 1) * 100
@@ -38,7 +38,9 @@ export const GoalMeter = ({
                 aria-label={label}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round(Math.min(progress.ratio, 1) * 100)}
+                aria-valuenow={Math.round(
+                    Math.max(0, Math.min(progress.ratio, 1)) * 100
+                )}
                 className="h-2 overflow-hidden rounded-full bg-brand-soft"
             >
                 <div

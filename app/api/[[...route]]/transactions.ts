@@ -1,3 +1,4 @@
+import { flow, expense, income } from '@/lib/ledger'
 import { APP_TIME_ZONE } from '@/lib/goals'
 import { maxImportRows } from '@/lib/csv-import'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
@@ -9,7 +10,6 @@ import {
     asc,
     desc,
     eq,
-    gt,
     gte,
     inArray,
     isNull,
@@ -38,6 +38,8 @@ const DEFAULT_PAGE_SIZE = 20
 // Goal links are only written by the goals API, which checks the goal belongs
 // to the user. Generic writes must not be able to attach rows to any goal.
 const writableTransactionSchema = insertTransactionSchema.omit({
+    linkedId: true,
+    returned: true,
     source: true,
     id: true,
     goalId: true,
@@ -55,8 +57,8 @@ function incomeSource(userId: string) {
         eq(accounts.userId, userId),
         gte(transactionDay, format(startOfMonth(previous), 'yyyy-MM-dd')),
         lte(transactionDay, format(endOfMonth(previous), 'yyyy-MM-dd')),
-        gt(transactions.amount, 0),
-        isNull(transactions.goalId)
+        income,
+        eq(accounts.archived, false)
     )
     return { month, copyId, destination, filter }
 }
@@ -73,7 +75,9 @@ const app = new Hono()
                 q: z.string().max(200).optional(),
                 categories: z.string().optional(),
                 accounts: z.string().optional(),
-                kind: z.enum(['income', 'expense', 'goal', '']).optional(),
+                kind: z
+                    .enum(['income', 'expense', 'goal', 'flow', ''])
+                    .optional(),
                 min: z.string().regex(/^\d*$/).optional(),
                 max: z.string().regex(/^\d*$/).optional(),
                 source: z.string().optional(),
@@ -110,9 +114,12 @@ const app = new Hono()
                 .select({
                     id: transactions.id,
                     date: transactions.date,
+                    hasClaim: sql<boolean>`exists(select 1 from reimbursements r where r.original_id=${transactions.id})`,
                     dayNet: sql`sum(${transactions.amount}) over(partition by ${transactionDay})`.mapWith(
                         Number
                     ),
+                    linkedId: transactions.linkedId,
+                    returned: transactions.returned,
                     source: transactions.source,
                     icon: categories.icon,
                     color: categories.color,
@@ -140,10 +147,7 @@ const app = new Hono()
                             : undefined,
                         eq(accounts.userId, auth.userId),
                         f.home
-                            ? and(
-                                  eq(accounts.excludeFromHome, false),
-                                  isNull(transactions.goalId)
-                              )
+                            ? and(eq(accounts.excludeFromHome, false), flow)
                             : undefined,
                         f.accounts
                             ? inArray(accounts.id, f.accounts.split(','))
@@ -159,13 +163,15 @@ const app = new Hono()
                         search
                             ? sql`strpos(lower(concat_ws(' ',${transactions.payee},${transactions.notes},${categories.name},${accounts.name},${goals.name})),lower(${search}::text))>0`
                             : undefined,
-                        f.kind === 'goal'
-                            ? sql`${transactions.goalId} is not null`
-                            : f.kind === 'expense'
-                              ? sql`${transactions.amount}<0`
-                              : f.kind === 'income'
-                                ? gt(transactions.amount, 0)
-                                : undefined,
+                        f.kind === 'flow'
+                            ? flow
+                            : f.kind === 'goal'
+                              ? sql`${transactions.goalId} is not null`
+                              : f.kind === 'expense'
+                                ? expense
+                                : f.kind === 'income'
+                                  ? income
+                                  : undefined,
                         f.min ? gte(magnitude, Number(f.min)) : undefined,
                         f.max ? lte(magnitude, Number(f.max)) : undefined,
                         f.source
@@ -228,9 +234,11 @@ const app = new Hono()
                     where candidate.account_id = ${transactions.accountId}
                     and candidate.amount = ${transactions.amount}
                     and candidate.payee is not distinct from ${transactions.payee}
-                    and candidate.goal_id is null
+                    and candidate.goal_id is null and candidate.source not in ('transfer','refund','reimbursement','adjustment','goal-offset')
                     and (candidate.date at time zone 'UTC' at time zone ${APP_TIME_ZONE})::date = ${destination}::date
                 )`,
+                linkedId: transactions.linkedId,
+                returned: transactions.returned,
                 source: transactions.source,
                 icon: categories.icon,
                 color: categories.color,
@@ -562,9 +570,14 @@ const app = new Hono()
                 .update(transactions)
                 .set(values)
                 .where(
-                    inArray(
-                        transactions.id,
-                        sql`(select id from ${transactionsToUpdate})`
+                    and(
+                        isNull(transactions.linkedId),
+                        eq(transactions.returned, 0),
+                        sql`${transactions.source} not in ('adjustment','reimbursement','refund','goal-offset','transfer') and not exists(select 1 from reimbursements r where r.original_id=transactions.id)`,
+                        inArray(
+                            transactions.id,
+                            sql`(select id from ${transactionsToUpdate})`
+                        )
                     )
                 )
                 .returning()
@@ -658,7 +671,12 @@ const app = new Hono()
             const userAccounts = await db
                 .select({ id: accounts.id, name: accounts.name })
                 .from(accounts)
-                .where(eq(accounts.userId, auth.userId))
+                .where(
+                    and(
+                        eq(accounts.userId, auth.userId),
+                        eq(accounts.archived, false)
+                    )
+                )
 
             const userCategories = await db
                 .select({ id: categories.id, name: categories.name })

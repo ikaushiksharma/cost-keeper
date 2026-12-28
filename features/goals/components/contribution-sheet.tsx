@@ -39,6 +39,8 @@ export const ContributionSheet = () => {
     const mutation = useCreateContribution(goalId)
     const ids = { amount: useId(), payee: useId(), notes: useId() }
 
+    const [reverse, flip] = useState(false)
+    const [destination, link] = useState('')
     const [amount, setAmount] = useState('')
     const [date, setDate] = useState<Date | undefined>(new Date())
     const [payee, setPayee] = useState('')
@@ -49,6 +51,8 @@ export const ContributionSheet = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the sheet opens for a goal.
     useEffect(() => {
         if (!isOpen) return
+        flip(false)
+        link('')
         setAmount('')
         setDate(new Date())
         setPayee('')
@@ -73,6 +77,8 @@ export const ContributionSheet = () => {
         setError(null)
         mutation.mutate(
             {
+                reverse,
+                destination: destination || undefined,
                 amount: Math.round(
                     convertAmountToMilliunits(Number.parseFloat(amount))
                 ),
@@ -92,10 +98,12 @@ export const ContributionSheet = () => {
         <Sheet open={isOpen || mutation.isPending} onOpenChange={onClose}>
             <SheetContent className="space-y-4">
                 <SheetHeader>
-                    <SheetTitle>{TITLE[kind]}</SheetTitle>
+                    <SheetTitle>
+                        {reverse ? 'Record reversal' : TITLE[kind]}
+                    </SheetTitle>
                     <SheetDescription>
                         {goal
-                            ? `Counts toward ${goal.name}. It is kept out of your income and expense totals.`
+                            ? `Activity for ${goal.name}. ${kind === 'allowance' ? 'Included in spending.' : 'Tracked separately from expenses.'}`
                             : 'Counts toward this goal.'}
                     </SheetDescription>
                 </SheetHeader>
@@ -126,7 +134,19 @@ export const ContributionSheet = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <Label>From account</Label>
+                        <label className="flex gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={reverse}
+                                onChange={(e) => flip(e.target.checked)}
+                            />
+                            {kind === 'save'
+                                ? 'Withdraw from savings'
+                                : 'Reverse payment'}
+                        </label>
+                        <Label>
+                            {reverse ? 'Return to account' : 'From account'}
+                        </Label>
                         <CreatableSelect
                             placeholder="Pick an account"
                             options={accountOptions}
@@ -174,12 +194,40 @@ export const ContributionSheet = () => {
                         />
                     </div>
 
+                    {kind !== 'allowance' && (
+                        <label className="block text-sm">
+                            {kind === 'save'
+                                ? 'Savings or investment account'
+                                : 'Liability account'}{' '}
+                            (optional)
+                            <select
+                                className="mt-1 w-full rounded-md border bg-background p-2"
+                                value={destination}
+                                onChange={(e) => link(e.target.value)}
+                            >
+                                <option value="">No linked account</option>
+                                {accountOptions
+                                    .filter((o) => o.value !== accountId)
+                                    .map((o) => (
+                                        <option key={o.value} value={o.value}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                            </select>
+                            {kind === 'payoff' && (
+                                <span className="text-xs">
+                                    Record principal here. Enter interest
+                                    separately as an expense.
+                                </span>
+                            )}
+                        </label>
+                    )}
                     {error && (
                         <p className="text-sm text-destructive">{error}</p>
                     )}
 
                     <Button className="w-full" size="lg" disabled={isPending}>
-                        {TITLE[kind]}
+                        {reverse ? 'Record reversal' : TITLE[kind]}
                     </Button>
                 </form>
             </SheetContent>

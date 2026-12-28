@@ -5,6 +5,7 @@ import { and, eq, gte, lte, ne, or, isNull, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { addMonths, format, parseISO } from 'date-fns'
+import { allowance, movement, expense } from '@/lib/ledger'
 import { db } from '@/db/drizzle'
 import {
     accounts,
@@ -94,7 +95,10 @@ const app = new Hono()
                         day: sql<string>`to_char(${transactionDay},'YYYY-MM-DD')`,
                         amount: transactions.amount,
                         source: transactions.source,
-                        goalId: transactions.goalId,
+                        goalId: sql<
+                            string | null
+                        >`case when ${allowance} then null else ${transactions.goalId} end`,
+                        isExpense: expense.mapWith(Boolean),
                         categoryId: transactions.categoryId,
                     })
                     .from(transactions)
@@ -105,6 +109,7 @@ const app = new Hono()
                     .where(
                         and(
                             scope,
+                            sql`not (${movement})`,
                             or(
                                 isNull(transactions.goalRole),
                                 ne(transactions.goalRole, 'target')
@@ -179,8 +184,7 @@ const app = new Hono()
                         eq(accounts.userId, user),
                         gte(transactionDay, `${prev}-01`),
                         lte(transactionDay, monthEnd(prev)),
-                        isNull(transactions.goalId),
-                        lte(transactions.amount, 0)
+                        expense
                     )
                 )
             const values = prior.map(({ categoryId, amount }) => {
@@ -197,7 +201,10 @@ const app = new Hono()
                     month: body.month,
                     categoryId,
                     amount:
-                        amount + (body.roll ? Math.max(0, amount - spent) : 0),
+                        amount +
+                        (body.roll
+                            ? Math.max(0, amount - Math.max(0, spent))
+                            : 0),
                 }
             })
             if (values.some((v) => v.amount > 2147483647))

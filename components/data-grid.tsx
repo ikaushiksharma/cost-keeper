@@ -55,9 +55,10 @@ export const DataGrid = () => {
     if (isLoading) return <DataGridLoading />
 
     const income = data?.incomeAmount ?? 0
-    const expenses = Math.abs(data?.expensesAmount ?? 0)
+    const expenses = -(data?.expensesAmount ?? 0)
     const remaining = data?.remainingAmount ?? 0
-    const spentShare = income > 0 ? Math.min(expenses / income, 1) : 0
+    const spentShare =
+        income > 0 ? Math.max(0, Math.min(expenses / income, 1)) : 0
     const spentPct = income > 0 ? Math.round((expenses / income) * 100) : 0
 
     return (
@@ -94,7 +95,7 @@ export const DataGrid = () => {
                             aria-label="Share of income spent"
                             aria-valuemin={0}
                             aria-valuemax={100}
-                            aria-valuenow={Math.min(spentPct, 100)}
+                            aria-valuenow={Math.max(0, Math.min(spentPct, 100))}
                         >
                             <div
                                 className={cn(

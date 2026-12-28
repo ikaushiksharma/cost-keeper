@@ -6,6 +6,8 @@ import type { InferResponseType } from 'hono'
 import { SortHeader } from '@/components/sort-header'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { client } from '@/lib/hono'
+import Link from 'next/link'
+import { formatCurrency } from '@/lib/utils'
 import { Actions } from './actions'
 
 export type ResponseType = InferResponseType<
@@ -42,7 +44,22 @@ export const columns: ColumnDef<ResponseType>[] = [
         accessorKey: 'name',
         cell: ({ row }) => (
             <>
-                {row.original.name}
+                <Link
+                    href={
+                        '/transactions?accountId=' +
+                        encodeURIComponent(row.original.id) +
+                        (row.original.firstDay
+                            ? `&from=${row.original.firstDay}`
+                            : '')
+                    }
+                    className="underline"
+                >
+                    {row.original.name}
+                </Link>
+                <span className="block text-xs text-muted-foreground">
+                    {row.original.type}{' '}
+                    {row.original.archived ? '· Archived' : ''}
+                </span>
                 {row.original.excludeFromHome && (
                     <span className="ml-2 text-xs text-muted-foreground">
                         Excluded from homepage
@@ -51,6 +68,18 @@ export const columns: ColumnDef<ResponseType>[] = [
             </>
         ),
         header: ({ column }) => <SortHeader column={column} label="Name" />,
+    },
+    {
+        accessorKey: 'balance',
+        header: ({ column }) => <SortHeader column={column} label="Balance" />,
+        cell: ({ row: { original: a } }) => (
+            <div className="tabular-nums font-medium">
+                {formatCurrency(a.balance / 1000)}
+                <span className="block text-xs text-muted-foreground">
+                    Opening {formatCurrency(a.opening / 1000)}
+                </span>
+            </div>
+        ),
     },
     {
         id: 'actions',

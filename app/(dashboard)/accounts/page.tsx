@@ -1,4 +1,5 @@
 'use client'
+import { LedgerTools } from '@/features/accounts/components/ledger-tools'
 import { LoadError } from '@/components/load-error'
 import { Plus, Shapes, WalletCards } from 'lucide-react'
 import Link from 'next/link'
@@ -16,7 +17,7 @@ import { columns } from './columns'
 const AccountsPage = () => {
     const newAccount = useNewAccount()
     const deleteAccounts = useBulkDeleteAccounts()
-    const accountsQuery = useGetAccounts()
+    const accountsQuery = useGetAccounts(true)
     const accounts = accountsQuery.data || []
 
     const isDisabled = accountsQuery.isLoading || deleteAccounts.isPending
@@ -31,55 +32,58 @@ const AccountsPage = () => {
     }
 
     return (
-        <ListCard
-            title="Your accounts"
-            count={accounts.length}
-            actions={
-                <>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        asChild
-                        className="md:hidden"
-                    >
-                        <Link href="/categories">
-                            <Shapes className="size-4" /> Categories
-                        </Link>
-                    </Button>
-                    <Button size="sm" onClick={newAccount.onOpen}>
-                        <Plus className="size-4" /> New account
-                    </Button>
-                </>
-            }
-        >
-            {(accountsQuery.isError || accountsQuery.isPaused) && (
-                <LoadError label="accounts" query={accountsQuery} />
-            )}
-            <DataTable
-                filterKey="name"
-                filterPlaceholder="Search accounts"
-                columns={columns}
-                data={accounts}
-                onDelete={(row, onSuccess) => {
-                    const ids = row.map((r) => r.original.id)
-
-                    deleteAccounts.mutate({ ids }, { onSuccess })
-                }}
-                disabled={isDisabled}
-                emptyState={
-                    <EmptyState
-                        icon={WalletCards}
-                        title="No accounts yet"
-                        description="Add the places your money lives, like a bank account, cash or a credit card."
-                        action={
-                            <Button size="sm" onClick={newAccount.onOpen}>
-                                <Plus className="size-4" /> New account
-                            </Button>
-                        }
-                    />
+        <div className="space-y-4">
+            <LedgerTools />
+            <ListCard
+                title="Your accounts"
+                count={accounts.length}
+                actions={
+                    <>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            asChild
+                            className="lg:hidden"
+                        >
+                            <Link href="/categories">
+                                <Shapes className="size-4" /> Categories
+                            </Link>
+                        </Button>
+                        <Button size="sm" onClick={newAccount.onOpen}>
+                            <Plus className="size-4" /> New account
+                        </Button>
+                    </>
                 }
-            />
-        </ListCard>
+            >
+                {(accountsQuery.isError || accountsQuery.isPaused) && (
+                    <LoadError label="accounts" query={accountsQuery} />
+                )}
+                <DataTable
+                    filterKey="name"
+                    filterPlaceholder="Search accounts"
+                    columns={columns}
+                    data={accounts}
+                    onDelete={(row, onSuccess) => {
+                        const ids = row.map((r) => r.original.id)
+
+                        deleteAccounts.mutate({ ids }, { onSuccess })
+                    }}
+                    disabled={isDisabled}
+                    emptyState={
+                        <EmptyState
+                            icon={WalletCards}
+                            title="No accounts yet"
+                            description="Add the places your money lives, like a bank account, cash or a credit card."
+                            action={
+                                <Button size="sm" onClick={newAccount.onOpen}>
+                                    <Plus className="size-4" /> New account
+                                </Button>
+                            }
+                        />
+                    }
+                />
+            </ListCard>
+        </div>
     )
 }
 

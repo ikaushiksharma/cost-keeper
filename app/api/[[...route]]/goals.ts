@@ -142,7 +142,7 @@ export async function loadGoals(
             targetAmount: goalPeriods.targetAmount,
             carryIn: goalPeriods.carryIn,
             closedAt: goalPeriods.closedAt,
-            done: sql<number>`coalesce(sum(abs(${transactions.amount})), 0)`.mapWith(
+            done: sql<number>`coalesce(sum(-${transactions.amount}::bigint), 0)`.mapWith(
                 Number
             ),
             count: sql<number>`count(${transactions.id})`.mapWith(Number),
@@ -212,7 +212,7 @@ const app = new Hono()
                 .select({
                     goalId: goals.id,
                     month,
-                    total: sql<number>`sum(abs(${transactions.amount}))`.mapWith(
+                    total: sql<number>`sum(-${transactions.amount}::bigint)`.mapWith(
                         Number
                     ),
                     count: sql<number>`count(*)`.mapWith(Number),
@@ -416,7 +416,11 @@ const app = new Hono()
                     ),
                 db
                     .update(transactions)
-                    .set({ goalId: null, goalRole: null })
+                    .set({
+                        goalId: null,
+                        goalRole: null,
+                        source: sql`case when ${transactions.linkedId} is not null then 'transfer' else ${transactions.source} end`,
+                    })
                     .where(eq(transactions.goalId, id)),
                 db.delete(goals).where(eq(goals.id, id)),
             ])
@@ -599,7 +603,9 @@ const app = new Hono()
             'json',
             z.object({
                 // Milliunits, entered as a positive number.
-                amount: z.number().int().positive(),
+                amount: z.number().int().positive().max(2147483647),
+                reverse: z.boolean().optional(),
+                destination: z.string().min(1).optional(),
                 date: z.coerce.date(),
                 payee: z.string().trim().max(120).nullable().optional(),
                 notes: z.string().max(500).nullable().optional(),
@@ -632,6 +638,19 @@ const app = new Hono()
 
             const categoryId = goal.categoryId ?? createId()
             const transactionId = createId()
+            const offset = values.destination ? createId() : null
+            if (
+                values.destination &&
+                (goal.kind === 'allowance' ||
+                    values.destination === accountId ||
+                    !(await ownsRows(
+                        accounts,
+                        auth.userId,
+                        values.destination
+                    )))
+            )
+                return ctx.json({ error: 'Choose another account.' }, 400)
+            const signed = values.reverse ? values.amount : -values.amount
 
             await runBatch([
                 ...(goal.categoryId
@@ -647,19 +666,36 @@ const app = new Hono()
                               .set({ categoryId })
                               .where(eq(goals.id, goal.id)),
                       ]),
-                db.insert(transactions).values({
-                    source: 'goals',
-                    id: transactionId,
-                    // Money leaving your pocket toward the goal.
-                    amount: -Math.abs(values.amount),
-                    date: values.date,
-                    payee: values.payee || goal.name,
-                    notes: values.notes || null,
-                    accountId,
-                    categoryId,
-                    goalId: goal.id,
-                    goalRole: 'contribution',
-                }),
+                db.insert(transactions).values([
+                    {
+                        linkedId: offset,
+                        source: 'goals',
+                        id: transactionId,
+                        // Money leaving your pocket toward the goal.
+                        amount: signed,
+                        date: values.date,
+                        payee: values.payee || goal.name,
+                        notes: values.notes || null,
+                        accountId,
+                        categoryId,
+                        goalId: goal.id,
+                        goalRole: 'contribution' as const,
+                    },
+                    ...(values.destination && offset
+                        ? [
+                              {
+                                  id: offset,
+                                  accountId: values.destination,
+                                  amount: -signed,
+                                  source: 'goal-offset',
+                                  date: values.date,
+                                  payee: goal.name,
+                                  categoryId,
+                                  linkedId: transactionId,
+                              },
+                          ]
+                        : []),
+                ]),
             ])
 
             return ctx.json({ data: { id: transactionId } })

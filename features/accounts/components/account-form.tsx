@@ -15,9 +15,13 @@ import {
     FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { insertAccountSchema } from '@/db/schema'
+import { convertAmountToMilliunits } from '@/lib/utils'
+import { accountTypes, insertAccountSchema } from '@/db/schema'
 
 const formSchema = insertAccountSchema.pick({
+    type: true,
+    opening: true,
+    archived: true,
     name: true,
     excludeFromHome: true,
 })
@@ -79,6 +83,47 @@ export const AccountForm = ({
                     )}
                 />
 
+                <label className="block text-sm">
+                    Account type
+                    <select
+                        className="mt-1 w-full rounded-md border bg-background p-2"
+                        {...form.register('type')}
+                    >
+                        {accountTypes.map((t) => (
+                            <option key={t}>{t}</option>
+                        ))}
+                    </select>
+                </label>
+                <label htmlFor="opening-balance" className="block text-sm">
+                    Opening balance ₹
+                    <Input
+                        id="opening-balance"
+                        type="number"
+                        step=".001"
+                        min="-2147483.647"
+                        max="2147483.647"
+                        defaultValue={(defaultValues?.opening || 0) / 1000}
+                        onChange={(e) =>
+                            form.setValue(
+                                'opening',
+                                convertAmountToMilliunits(
+                                    Number(e.target.value)
+                                )
+                            )
+                        }
+                    />
+                    <span className="text-xs text-muted-foreground">
+                        Before the first transaction. Enter debt as a negative
+                        amount.
+                    </span>
+                </label>
+                {id && (
+                    <label className="flex gap-2 text-sm">
+                        <input type="checkbox" {...form.register('archived')} />
+                        Archive · hide from new entries. History and existing
+                        schedules stay active.
+                    </label>
+                )}
                 <FormField
                     name="excludeFromHome"
                     control={form.control}

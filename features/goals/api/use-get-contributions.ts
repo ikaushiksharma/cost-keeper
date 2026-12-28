@@ -23,8 +23,8 @@ export const useGetContributions = (
             const { data } = await response.json()
             return data.map((row) => ({
                 ...row,
-                // Shown as a positive amount put toward the goal.
-                amount: Math.abs(convertAmountFromMilliunits(row.amount)),
+                // Positive ledger entries reverse progress.
+                amount: -convertAmountFromMilliunits(row.amount),
             }))
         },
     })

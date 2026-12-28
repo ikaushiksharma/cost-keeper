@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm'
 import {
+    type AnyPgColumn,
     boolean,
     date,
     index,
@@ -12,9 +13,21 @@ import {
 import { createInsertSchema } from 'drizzle-zod'
 import { z } from 'zod'
 
+export const accountTypes = [
+    'Bank',
+    'Savings',
+    'Cash',
+    'Credit card',
+    'Loan',
+    'Investment',
+    'Other',
+] as const
 export const accounts = pgTable('accounts', {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    opening: integer('opening').notNull().default(0),
+    type: text('type', { enum: accountTypes }).notNull().default('Bank'),
+    archived: boolean('archived').notNull().default(false),
     excludeFromHome: boolean('exclude_from_home').notNull().default(false),
     userId: text('user_id').notNull(),
 })
@@ -151,6 +164,11 @@ export const transactions = pgTable(
     {
         id: text('id').primaryKey(),
         amount: integer('amount').notNull(),
+        linkedId: text('linked_id').references(
+            (): AnyPgColumn => transactions.id,
+            { onDelete: 'cascade' }
+        ),
+        returned: integer('returned').notNull().default(0),
         source: text('source').notNull().default('legacy'),
         payee: text('payee'),
         notes: text('notes'),
@@ -173,6 +191,11 @@ export const transactions = pgTable(
         goalRole: goalRole('goal_role'),
     },
     (t) => ({
+        linkIdx: index('transactions_link_idx').on(t.linkedId),
+        accountDateIdx: index('transactions_account_date_idx').on(
+            t.accountId,
+            t.date
+        ),
         goalIdx: index('transactions_goal_idx').on(t.goalId),
     })
 )
@@ -274,4 +297,22 @@ export const budgets = pgTable(
         amount: integer('amount').notNull(),
     },
     (t) => [index('budget_owner_month').on(t.userId, t.month)]
+)
+
+export const reimbursements = pgTable(
+    'reimbursements',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        person: text('person').notNull(),
+        amount: integer('amount').notNull(),
+        originalId: text('original_id').references(() => transactions.id, {
+            onDelete: 'cascade',
+        }),
+        settlementId: text('settlement_id').references(() => transactions.id, {
+            onDelete: 'set null',
+        }),
+        created: timestamp('created').notNull().defaultNow(),
+    },
+    (t) => [index('reimbursement_owner').on(t.userId)]
 )

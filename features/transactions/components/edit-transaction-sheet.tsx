@@ -47,7 +47,7 @@ export const EditTransactionSheet = () => {
     }))
 
     const accountMutation = useCreateAccount()
-    const accountQuery = useGetAccounts()
+    const accountQuery = useGetAccounts(true)
     const accountOptions = (accountQuery.data ?? []).map((account) => ({
         label: account.name,
         value: account.id,

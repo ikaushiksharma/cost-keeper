@@ -21,7 +21,7 @@ import { useOpenTransaction } from '../hooks/use-open-transaction'
 import { useBulkDeleteTransactions } from '../api/use-bulk-delete-transactions'
 import { ledgerPage, useGetTransactions } from '../api/use-get-transactions'
 
-type Row = Awaited<ReturnType<typeof ledgerPage>>['data'][number]
+export type Row = Awaited<ReturnType<typeof ledgerPage>>['data'][number]
 const day = (row: Row) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIME_ZONE }).format(
         new Date(row.date)
@@ -29,6 +29,20 @@ const day = (row: Row) =>
 const money = (n: number) => formatCurrency(n / 1000)
 type Query = ReturnType<typeof useGetTransactions>
 const field = 'min-w-0 w-full rounded-md border bg-background px-2 h-10 text-sm'
+export function locked(r: Row) {
+    return !!(
+        r.hasClaim ||
+        r.linkedId ||
+        r.returned ||
+        [
+            'transfer',
+            'adjustment',
+            'reimbursement',
+            'refund',
+            'goal-offset',
+        ].includes(r.source)
+    )
+}
 function Rows({
     rows,
     grouped = true,
@@ -44,7 +58,7 @@ function Rows({
     const remove = useBulkDeleteTransactions()
     const [Dialog, confirm] = useConfirm(
         'Delete selected transactions?',
-        "This can't be undone.",
+        'Linked transfers, refunds and reimbursement records for selected purchases will also be removed.',
         { destructive: true, confirmLabel: 'Delete' }
     )
     return (
@@ -156,6 +170,7 @@ function Rows({
                                     <button
                                         type="button"
                                         className="text-left w-full [overflow-wrap:anywhere]"
+                                        disabled={locked(r)}
                                         onClick={() => onOpen(r.id)}
                                     >
                                         <span className="block font-medium">
@@ -170,10 +185,27 @@ function Rows({
                                             borderColor: r.color || undefined,
                                         }}
                                     >
-                                        {r.icon} <CategoryColumn {...r} /> ·{' '}
-                                        <AccountColumn {...r} />
+                                        {r.icon}{' '}
+                                        {locked(r) ? (
+                                            r.category || r.source
+                                        ) : (
+                                            <CategoryColumn {...r} />
+                                        )}{' '}
+                                        · <AccountColumn {...r} />
                                         {!grouped && ` · ${day(r)}`}
                                     </div>
+                                    {locked(r) && (
+                                        <span className="block text-xs text-muted-foreground">
+                                            {r.returned
+                                                ? 'Returned ' +
+                                                  money(r.returned) +
+                                                  ' · Net ' +
+                                                  money(-r.amount - r.returned)
+                                                : r.hasClaim
+                                                  ? 'Reimbursement pending'
+                                                  : r.source}
+                                        </span>
+                                    )}
                                     {r.notes && (
                                         <span className="block truncate text-xs text-muted-foreground">
                                             {r.notes}
@@ -197,7 +229,12 @@ function Rows({
                                     {money(r.amount)}
                                 </td>
                                 <td className="w-9 text-right">
-                                    <Actions id={r.id} />
+                                    <Actions
+                                        id={r.id}
+                                        row={r}
+                                        locked={locked(r)}
+                                        day={day(r)}
+                                    />
                                 </td>
                             </tr>
                         </Fragment>
@@ -260,6 +297,7 @@ function Download({ scope }: { scope: Query['scope'] }) {
                 account: r.account,
                 notes: r.notes,
                 goal: r.goal,
+                linkedId: r.linkedId,
                 source: r.source,
                 id: r.id,
                 timestamp: r.date,
@@ -374,9 +412,14 @@ function Presets({
 export function History() {
     const params = useSearchParams()
     const categories = useGetCategories()
-    const accounts = useGetAccounts()
+    const accounts = useGetAccounts(true)
     const [filters, set] = useState<Parameters<typeof ledgerPage>[0]>({
-        kind: params.get('kind') === 'expense' ? 'expense' : '',
+        kind:
+            params.get('kind') === 'flow'
+                ? 'flow'
+                : params.get('kind') === 'expense'
+                  ? 'expense'
+                  : '',
         categories: params.get('categories') || '',
         home: params.get('home') || '',
     })
@@ -403,6 +446,7 @@ export function History() {
                     onChange={(e) => update('kind', e.target.value)}
                 >
                     <option value="">All types</option>
+                    <option value="flow">Report entries</option>
                     <option value="income">Income</option>
                     <option value="expense">Expenses</option>
                     <option value="goal">Goal activity</option>
@@ -527,6 +571,11 @@ export function History() {
                             'telegram',
                             'goals',
                             'recurring',
+                            'transfer',
+                            'refund',
+                            'reimbursement',
+                            'adjustment',
+                            'goal-offset',
                             'legacy',
                         ].map((s) => (
                             <option key={s}>{s}</option>
@@ -537,7 +586,7 @@ export function History() {
             <div className="flex flex-wrap items-center gap-2">
                 {filters.home && (
                     <span className="text-sm">
-                        Overview accounts only · excludes goals
+                        Overview accounts only · includes allowance spending
                     </span>
                 )}
                 <Button size="sm" variant="ghost" onClick={() => set({})}>

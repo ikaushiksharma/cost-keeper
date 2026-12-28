@@ -44,6 +44,7 @@ type Activity = {
     amount: number
     categoryId: string | null
     goalId: string | null
+    isExpense?: boolean
     source: string
 }
 export function calculatePlan(
@@ -64,7 +65,7 @@ export function calculatePlan(
         if (row.day > today) {
             if (row.amount < 0) reserved -= row.amount
         } else if (row.goalId) goals -= row.amount
-        else if (row.amount > 0) income += row.amount
+        else if (row.amount > 0 && !row.isExpense) income += row.amount
         else {
             spent -= row.amount
             if (row.source === 'recurring') recurring -= row.amount
@@ -88,7 +89,7 @@ export function calculatePlan(
     const forecast =
         spent +
         reserved +
-        Math.round(((spent - recurring) * (days - 1)) / elapsed)
+        Math.round((Math.max(0, spent - recurring) * (days - 1)) / elapsed)
     return {
         income,
         spent,

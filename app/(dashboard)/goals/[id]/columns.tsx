@@ -90,6 +90,6 @@ export const columns: ColumnDef<ContributionRow>[] = [
     },
     {
         id: 'actions',
-        cell: ({ row }) => <Actions id={row.original.id} />,
+        cell: ({ row }) => <Actions locked id={row.original.id} />,
     },
 ]
