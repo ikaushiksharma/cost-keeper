@@ -1,11 +1,11 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, gte, lte, ne, or, isNull, sql } from 'drizzle-orm'
+import { and, eq, gte, lte, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { addMonths, format, parseISO } from 'date-fns'
-import { allowance, movement, expense } from '@/lib/ledger'
+import { expense } from '@/lib/ledger'
 import { db } from '@/db/drizzle'
 import {
     accounts,
@@ -15,7 +15,7 @@ import {
     transactions,
 } from '@/db/schema'
 import { ownsRows } from '@/lib/ownership'
-import { calculatePlan, monthEnd, nextDue, occurrences } from '@/lib/planning'
+import { monthEnd, nextDue, occurrences } from '@/lib/planning'
 import { today, transactionDay } from '@/lib/transaction-day'
 import { advance } from '@/lib/schedule-posting'
 
@@ -57,6 +57,7 @@ function budgetId(user: string, month: string, category: string | null) {
     return JSON.stringify([user, month, category])
 }
 
+import { loadPlan } from '@/lib/load-plan'
 const app = new Hono()
     .use('*', clerkMiddleware())
     .get(
@@ -78,58 +79,12 @@ const app = new Hono()
                 accountId,
                 home,
             } = c.req.valid('query')
-            const scope = and(
-                eq(accounts.userId, user),
-                home ? eq(accounts.excludeFromHome, false) : undefined,
-                accountId ? eq(accounts.id, accountId) : undefined
-            )
-            const [rules, rows, limits] = await db.batch([
-                db
-                    .select({ rule: schedules, account: accounts.name })
-                    .from(schedules)
-                    .innerJoin(accounts, eq(schedules.accountId, accounts.id))
-                    .where(and(eq(schedules.userId, user), scope))
-                    .orderBy(schedules.due),
-                db
-                    .select({
-                        day: sql<string>`to_char(${transactionDay},'YYYY-MM-DD')`,
-                        amount: transactions.amount,
-                        source: transactions.source,
-                        goalId: sql<
-                            string | null
-                        >`case when ${allowance} then null else ${transactions.goalId} end`,
-                        isExpense: expense.mapWith(Boolean),
-                        categoryId: transactions.categoryId,
-                    })
-                    .from(transactions)
-                    .innerJoin(
-                        accounts,
-                        eq(transactions.accountId, accounts.id)
-                    )
-                    .where(
-                        and(
-                            scope,
-                            sql`not (${movement})`,
-                            or(
-                                isNull(transactions.goalRole),
-                                ne(transactions.goalRole, 'target')
-                            ),
-                            gte(transactionDay, `${month}-01`),
-                            lte(transactionDay, monthEnd(month))
-                        )
-                    ),
-                db
-                    .select()
-                    .from(budgets)
-                    .where(
-                        and(eq(budgets.userId, user), eq(budgets.month, month))
-                    ),
-            ])
-            const asOf = month === now.slice(0, 7) ? now : monthEnd(month)
-            const plan = calculatePlan(
-                rows,
-                month === now.slice(0, 7) ? rules.map((r) => r.rule) : [],
-                asOf
+            const { rules, limits, plan } = await loadPlan(
+                user,
+                now,
+                month,
+                accountId,
+                home
             )
             return c.json({
                 data: {

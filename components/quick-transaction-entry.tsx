@@ -1,5 +1,6 @@
 'use client'
 
+import { CaptureTools, type Review } from '@/features/automation/capture'
 import { ArrowUp, Loader2, Sparkles } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 
@@ -15,6 +16,7 @@ const EXAMPLES = [
 ]
 
 export function QuickTransactionEntry() {
+    const [review, setReview] = useState<Review | null>(null)
     const [message, setMessage] = useState('')
     const inputRef = useRef<HTMLInputElement>(null)
     const inputId = useId()
@@ -35,7 +37,12 @@ export function QuickTransactionEntry() {
                     settingsQuery.data?.defaultCategoryId || undefined,
             },
             {
-                onSuccess: () => {
+                onSuccess: (data) => {
+                    if ('preview' in data) {
+                        setMessage('')
+                        setReview({ source: 'batch', rows: data.preview })
+                        return
+                    }
                     setMessage('')
                 },
             }
@@ -112,6 +119,7 @@ export function QuickTransactionEntry() {
                     </button>
                 ))}
             </div>
+            <CaptureTools review={review} onReview={setReview} />
         </section>
     )
 }

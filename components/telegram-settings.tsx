@@ -91,6 +91,21 @@ export function TelegramSettings() {
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+                <details className="rounded-md border p-3 text-sm">
+                    <summary className="cursor-pointer font-medium">
+                        Reports and reminders
+                    </summary>
+                    <p className="mt-3">
+                        In a linked private chat, send /today, /week, /month,
+                        /budget, /available, /due, /goals or /recent. Try /ask
+                        How much did I spend on food?
+                    </p>
+                    <p className="mt-2">
+                        Send /digest daily, /digest weekly or /digest monthly
+                        for summaries, and /reminders on for payments and budget
+                        warnings. Disable with /digest off and /reminders off.
+                    </p>
+                </details>
                 <ol className="space-y-3">
                     {steps.map((step, i) => (
                         <li key={step} className="flex gap-3 text-sm">

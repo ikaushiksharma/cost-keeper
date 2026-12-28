@@ -78,6 +78,13 @@
       "when": 1798399239082,
       "tag": "0010_ledger_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798419937188,
+      "tag": "0011_automation",
+      "breakpoints": true
     }
   ]
 }

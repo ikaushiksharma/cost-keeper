@@ -38,6 +38,22 @@ mock.module('@hono/clerk-auth', () => ({
     getAuth: () => ({ userId: 'demo' }),
 }))
 
+let generated: unknown
+let modelInput: unknown
+mock.module('@google/generative-ai', () => ({
+    GoogleGenerativeAI: class {
+        getGenerativeModel() {
+            return {
+                generateContent: async (input: unknown) => {
+                    modelInput = input
+                    return {
+                        response: { text: () => JSON.stringify(generated) },
+                    }
+                },
+            }
+        }
+    },
+}))
 const transactions = (await import('../app/api/[[...route]]/transactions'))
     .default
 const summary = (await import('../app/api/[[...route]]/summary')).default
@@ -53,7 +69,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     setSystemTime(new Date('2028-02-12T10:00:00Z'))
     await pg.exec(`
-        truncate accounts, categories, goals cascade;
+        truncate accounts, categories, goals, telegram_users cascade;
         insert into accounts(id,name,user_id,exclude_from_home) values
         ('bank','Bank','demo',false),('hidden','Hidden','demo',true),('other','Other','someone',false);
         insert into categories values ('food','Food','demo');
@@ -669,4 +685,231 @@ test('refund-only periods report a credit and exclude it from copy income and sp
     expect(
         (await (await transactions.request('/last-month-income')).json()).data
     ).toHaveLength(0)
+})
+
+const automation = (await import('../app/api/[[...route]]/automation')).default
+const { answer, windowFor } = await import('../lib/answers')
+const { handleFinance, deliverNotices } = await import(
+    '../lib/telegram-finance'
+)
+const { ruleCategory } = await import('../lib/automation')
+const auto = (path: string, body: unknown) =>
+    automation.request(`/${path}`, send(body))
+const item = {
+    payee: 'Cafe',
+    amount: -12.35,
+    date: '2028-02-12',
+    accountHint: 'Bank',
+    categoryHint: 'Food',
+}
+const draftItem = {
+    payee: 'Cafe',
+    amount: -12350,
+    date: '2028-02-12',
+    accountId: 'bank',
+    categoryId: 'food',
+    notes: '',
+    id: crypto.randomUUID(),
+}
+beforeEach(() => {
+    process.env.GEMINI_API_KEY = 'fixture-key'
+    generated = [item]
+})
+
+test('rules prefer exact matches then longest text, respect explicit CSV categories and remain user scoped', async () => {
+    const rules = [
+        { pattern: 'ca', categoryId: 'a', exact: false },
+        { pattern: 'cafe', categoryId: 'b', exact: false },
+        { pattern: 'cafe', categoryId: 'food', exact: true },
+    ]
+    expect(ruleCategory(' CAFE ', rules)).toBe('food')
+    expect(ruleCategory('Corner Cafe', rules)).toBe('b')
+    const data = [
+        ['Date', 'Payee', 'Amount', 'Category'],
+        ['2028-02-02', 'Cafe', '-11', ''],
+        ['2028-02-02', 'Cafe', '-20', 'Travel'],
+    ]
+    const reviewed = reviewCSV(
+        data,
+        initialMapping(data[0]),
+        'bank',
+        [{ name: 'Travel', id: 'travel' }],
+        '',
+        false,
+        rules
+    )
+    expect(reviewed.rows.map((r) => r.value.categoryId)).toEqual([
+        'food',
+        'travel',
+    ])
+    await pg.exec(
+        "insert into categories values('travel','Travel','demo'),('private','Private','someone')"
+    )
+    expect(
+        (await auto('rules', { ...rules[2], categoryId: 'private' })).status
+    ).toBe(400)
+    expect(
+        (
+            await auto('rules', {
+                ...rules[2],
+                pattern: 'CAFE',
+                categoryId: 'travel',
+            })
+        ).status
+    ).toBe(200)
+    const quick = await post('/quick-entry', { message: 'Cafe 12.35' })
+    expect(quick.status).toBe(200)
+    expect((await quick.json()).parsed.categoryName).toBe('Travel')
+    const [rule] = (await (await automation.request('/rules')).json()).data
+    await auto('remove', { id: rule.id })
+    expect(
+        (await (await automation.request('/rules')).json()).data
+    ).toHaveLength(0)
+})
+
+test('quick batches preview without writes, receipt extraction validates date and amount, confirmation is idempotent', async () => {
+    generated = [item, { ...item, payee: 'Lunch', amount: -20 }]
+    const quick = await post('/quick-entry', { message: 'Cafe and Lunch' })
+    expect((await quick.json()).preview.length).toBe(2)
+    expect((await balances()).bank).toBe(0)
+    const image = { mimeType: 'image/jpeg', data: 'AAAAAAAAAAAAAAAA' }
+    expect((await auto('preview', { image })).status).toBe(422)
+    generated = [item]
+    const r = await auto('preview', { image })
+    expect(r.status).toBe(200)
+    expect(Array.isArray(modelInput)).toBe(true)
+    const rows = (await r.json()).data
+    expect(rows[0].amount).toBe(-12350)
+    const body = { rows, source: 'receipt' }
+    const results = await Promise.all([
+        auto('confirm', body),
+        auto('confirm', body),
+    ])
+    const counts = await Promise.all(
+        results.map(async (r) => (await r.json()).created)
+    )
+    expect(counts.sort()).toEqual([0, 1])
+    expect((await balances()).bank).toBe(-12350)
+    for (const bad of [
+        { ...item, amount: 0 },
+        { ...item, date: '2028-02-32' },
+        { ...item, amount: 9999999999 },
+    ]) {
+        generated = [bad]
+        expect((await auto('preview', { message: 'test' })).status).toBe(422)
+    }
+    expect(
+        (await auto('preview', { image: { ...image, mimeType: 'text/html' } }))
+            .status
+    ).toBe(400)
+})
+
+test('offline retries cannot duplicate entries or mix another user’s accounts into a batch', async () => {
+    const body = { source: 'offline', rows: [draftItem] }
+    expect(
+        (
+            await auto('confirm', {
+                ...body,
+                rows: [
+                    draftItem,
+                    {
+                        ...draftItem,
+                        accountId: 'other',
+                        id: crypto.randomUUID(),
+                    },
+                ],
+            })
+        ).status
+    ).toBe(400)
+    expect((await balances()).bank).toBe(0)
+    expect((await auto('confirm', body)).status).toBe(200)
+    expect((await (await auto('confirm', body)).json()).created).toBe(0)
+    expect((await balances()).bank).toBe(-12350)
+    expect(
+        (await auto('confirm', { ...body, rows: [draftItem, draftItem] }))
+            .status
+    ).toBe(400)
+})
+
+test('answers use ledger amounts and ignore transfers and other users, even when AI supplies a number', async () => {
+    await pg.exec(
+        `insert into transactions(id,date,account_id,payee,amount,category_id) values ('a','2028-02-12','bank','Private café',-21500,'food'),('c','2028-02-12','other','Private café',-99000,null)`
+    )
+    await act({
+        action: 'transfer',
+        from: 'bank',
+        to: 'hidden',
+        amount: 30000,
+        date,
+    })
+    generated = {
+        period: 'month',
+        metric: 'expenses',
+        filter: 'food',
+        amount: 123456,
+    }
+    const r = await auto('ask', { text: 'How much did I spend on food?' })
+    expect((await r.json()).data).toContain('21.50')
+    expect(String(modelInput)).not.toContain('Private café')
+    expect(
+        await answer('demo', { metric: 'merchants', period: 'month' })
+    ).toContain('Private café')
+    expect(windowFor('previous', '2028-03-29')).toEqual([
+        '2028-02-01',
+        '2028-02-29',
+    ])
+    expect(windowFor('week', '2028-02-12')).toEqual([
+        '2028-02-07',
+        '2028-02-12',
+    ])
+    generated = { metric: 'delete' }
+    expect((await auto('ask', { text: 'Delete all' })).status).toBe(422)
+    expect((await balances()).bank).toBe(-51500)
+})
+
+test('Telegram requires linking, confirms batches once, handles duplicate deliveries and expires undo', async () => {
+    const chat = (text: string, id = 1) => handleFinance(123, text, id)
+    expect(await chat('/month')).toContain('Link')
+    await pg.exec(
+        "insert into telegram_users(id,user_id,telegram_id) values('u','demo','123')"
+    )
+    generated = [item, { ...item, payee: 'Snack' }]
+    expect(await chat('Cafe 12.35, snack 12.35')).toContain('/confirm')
+    expect((await balances()).bank).toBe(0)
+    expect(await chat('/confirm')).toContain('Recorded 2')
+    await chat('/confirm')
+    expect((await balances()).bank).toBe(-24700)
+    expect(await chat('/undo')).toContain('Undone')
+    expect((await balances()).bank).toBe(0)
+    generated = [item]
+    await chat('Cafe', 42)
+    await chat('Cafe', 42)
+    expect(await chat('/today')).toContain('12.35')
+    expect((await balances()).bank).toBe(-12350)
+    setSystemTime(new Date('2028-02-12T11:00:00Z'))
+    expect(await chat('/undo')).toContain('No recent')
+})
+
+test('digest and reminder delivery requires opt-in, retries failure, then deduplicates', async () => {
+    await pg.exec(
+        "insert into telegram_users(id,user_id,telegram_id) values('u','demo','123')"
+    )
+    const sent: string[] = []
+    const deliver = async (_id: number, text: string) => {
+        sent.push(text)
+        return true
+    }
+    expect((await deliverNotices(deliver)).sent).toBe(0)
+    await submit(rent)
+    await handleFinance(123, '/digest daily', 1)
+    await handleFinance(123, '/reminders on', 2)
+    expect((await deliverNotices(async () => false)).failed).toBe(1)
+    expect((await deliverNotices(deliver)).sent).toBe(1)
+    expect((await deliverNotices(deliver)).sent).toBe(0)
+    expect(sent[0]).toContain('Rent')
+    expect(sent[0]).toContain('2028-02-11')
+    await handleFinance(123, '/digest off', 3)
+    await handleFinance(123, '/reminders off', 4)
+    setSystemTime(new Date('2028-02-13T10:00:00Z'))
+    expect((await deliverNotices(deliver)).sent).toBe(0)
 })

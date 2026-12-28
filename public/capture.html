@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline entry · CostKeeper</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui;--ink:light-dark(#18181b,#fafafa);--paper:light-dark(#fff,#18181b)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:25rem;margin:6vh auto;padding:1.25rem}
+h1{letter-spacing:-.04em;margin-bottom:0}p{line-height:1.55;font-size:.9rem}
+form{display:grid;gap:1rem;margin:1.5rem 0}
+label{display:grid;gap:.35rem;font-size:.9rem;font-weight:500;min-width:0}
+input,select,button{box-sizing:border-box;min-width:0;width:100%;font:inherit;border-radius:9px;background:var(--paper);color:inherit;border:1px solid #8888;padding:.8rem}
+input{font-size:16px}button{background:var(--ink);color:var(--paper);cursor:pointer}a{color:inherit}
+</style></head><body><main><strong>CostKeeper</strong>
+<h1>Offline entry</h1>
+<p>Drafts stay on this device until you review them on the overview page. Use a private device.</p>
+<form id="entry">
+<label>Payee<input name="payee" required maxlength="150" autocomplete="off" placeholder="Chai"></label>
+<label>Type<select name="kind"><option value="-1">Expense</option><option value="1">Income</option></select></label>
+<label>Amount ₹<input name="amount" type="number" inputmode="decimal" step=".01" min=".01" max="2147483.64" required></label>
+<label>Date<input name="day" type="date" required></label>
+<button>Save on device</button>
+</form><p role="status" id="status"></p><a href="/">Return to overview →</a></main>
+<script>
+const form=document.getElementById('entry'),statusText=document.getElementById('status')
+form.elements.day.defaultValue=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())
+let owner
+try{owner=localStorage.getItem('ck-offline-owner')}catch{}
+if(!owner){form.querySelector('button').disabled=true;statusText.textContent='Sign in online once on this device to enable offline entry.'}
+form.onsubmit=e=>{
+e.preventDefault()
+const data=new FormData(form)
+if(!data.get('payee').trim())return
+try{
+if(!owner||owner!==localStorage.getItem('ck-offline-owner'))throw Error()
+const id=crypto.randomUUID()
+const row={id,payee:data.get('payee').trim(),amount:Math.round(Number(data.get('amount'))*1000)*Number(data.get('kind')),date:data.get('day'),accountId:'',categoryId:'',notes:''}
+localStorage.setItem('ck-draft:'+owner+':'+id,JSON.stringify(row))
+form.reset()
+statusText.textContent='Draft saved. Review it on the overview page when online.'
+}catch{statusText.textContent='Draft could not be saved. Check device storage and your sign-in.'}
+}
+</script></body></html>

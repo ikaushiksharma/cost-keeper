@@ -29,7 +29,7 @@ import {
     insertTransactionSchema,
     transactions,
 } from '@/db/schema'
-import { parseTransactionMessage } from '@/lib/gemini'
+import { prepare, postEntries } from '@/lib/capture'
 import { ownsRows } from '@/lib/ownership'
 import { today, transactionDay } from '@/lib/transaction-day'
 
@@ -653,142 +653,50 @@ const app = new Hono()
         zValidator(
             'json',
             z.object({
-                message: z.string().min(1),
+                message: z.string().trim().min(1).max(4000),
                 defaultAccountId: z.string().optional(),
                 defaultCategoryId: z.string().optional(),
             })
         ),
         async (ctx) => {
             const auth = getAuth(ctx)
-            const { message, defaultAccountId, defaultCategoryId } =
-                ctx.req.valid('json')
-
-            if (!auth?.userId) {
-                return ctx.json({ error: 'Unauthorized.' }, 401)
-            }
-
-            // Get user's accounts and categories for context
-            const userAccounts = await db
-                .select({ id: accounts.id, name: accounts.name })
-                .from(accounts)
-                .where(
-                    and(
-                        eq(accounts.userId, auth.userId),
-                        eq(accounts.archived, false)
-                    )
-                )
-
-            const userCategories = await db
-                .select({ id: categories.id, name: categories.name })
-                .from(categories)
-                .where(eq(categories.userId, auth.userId))
-
-            if (userAccounts.length === 0) {
-                return ctx.json(
-                    { error: 'Please create an account first.' },
-                    400
-                )
-            }
-
-            const accountNames = userAccounts.map((a) => a.name)
-            const categoryNames = userCategories.map((c) => c.name)
-
-            // Parse the message with Gemini
-            const parsed = await parseTransactionMessage(
-                message,
-                categoryNames,
-                accountNames
-            )
-
-            if (!parsed) {
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized' }, 401)
+            const result = await prepare(
+                auth.userId,
+                ctx.req.valid('json'),
+                true
+            ).catch(() => null)
+            if (!result)
                 return ctx.json(
                     {
-                        error: "Couldn't understand the transaction. Try something like 'Spent 50 on groceries' or 'Coffee 150 from Cash'",
+                        error: 'Could not read this entry. Check your accounts, categories and AI setup.',
                     },
-                    400
+                    422
                 )
-            }
-
-            // Find matching account or use default
-            let accountId =
-                userAccounts.find((a) => a.id === defaultAccountId)?.id ?? null
-            if (parsed.accountHint) {
-                const accountHint = parsed.accountHint.toLowerCase()
-                const matchingAccount = userAccounts.find(
-                    (a) =>
-                        a.name.toLowerCase().includes(accountHint) ||
-                        accountHint.includes(a.name.toLowerCase())
-                )
-                if (matchingAccount) {
-                    accountId = matchingAccount.id
-                }
-            }
-
-            // If no account found, use first account as fallback
-            if (!accountId) {
-                accountId = userAccounts[0].id
-            }
-
-            // Find matching category or use default
-            let categoryId =
-                userCategories.find((c) => c.id === defaultCategoryId)?.id ??
-                null
-            if (parsed.categoryHint) {
-                const categoryHint = parsed.categoryHint.toLowerCase()
-                const matchingCategory = userCategories.find(
-                    (c) =>
-                        c.name.toLowerCase().includes(categoryHint) ||
-                        categoryHint.includes(c.name.toLowerCase())
-                )
-                if (matchingCategory) {
-                    categoryId = matchingCategory.id
-                }
-            }
-
-            // If still no category, use first category or return error
-            if (!categoryId && userCategories.length > 0) {
-                categoryId = userCategories[0].id
-            }
-
-            if (!categoryId) {
+            const { items, banks, cats } = result
+            const row = items[0]
+            if (items.length !== 1 || !row.categoryId || !row.accountId)
+                return ctx.json({ preview: items })
+            const saved = await postEntries(auth.userId, items, 'quick')
+            if (!saved?.length)
                 return ctx.json(
-                    { error: 'Please create a category first.' },
-                    400
+                    {
+                        error: 'Could not save. Review the account and category.',
+                    },
+                    409
                 )
-            }
-
-            // Create the transaction
-            const [data] = await db
-                .insert(transactions)
-                .values({
-                    id: createId(),
-                    source: 'quick',
-                    amount: parsed.amount,
-                    payee: parsed.payee || parsed.categoryHint || 'Quick Entry',
-                    notes: parsed.notes || 'Added via Quick Entry',
-                    date: parsed.date,
-                    accountId: accountId,
-                    categoryId: categoryId,
-                })
-                .returning()
-
-            const accountName =
-                userAccounts.find((a) => a.id === accountId)?.name || 'Unknown'
-            const categoryName =
-                userCategories.find((c) => c.id === categoryId)?.name ||
-                'Unknown'
-
             return ctx.json({
-                data,
+                data: saved[0],
                 parsed: {
-                    amount: parsed.amount,
-                    accountName,
-                    categoryName,
-                    payee: parsed.payee,
-                    date: parsed.date,
+                    amount: row.amount,
+                    accountName: banks.find((a) => a.id === row.accountId)
+                        ?.name,
+                    categoryName: cats.find((c) => c.id === row.categoryId)
+                        ?.name,
+                    payee: row.payee,
+                    date: row.date,
                 },
             })
         }
     )
-
 export default app

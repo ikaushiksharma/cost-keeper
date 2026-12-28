@@ -1,3 +1,4 @@
+import { ruleCategory, type Rule } from './automation'
 import { format, isValid, parse } from 'date-fns'
 import { convertAmountToMilliunits } from './utils'
 
@@ -81,7 +82,8 @@ export function reviewCSV(
     accountId: string,
     categories: Category[],
     fallback: string,
-    monthFirst: boolean
+    monthFirst: boolean,
+    rules: Rule[] = []
 ) {
     const rows: { line: number; value: ImportRow }[] = []
     const issues: string[] = []
@@ -109,7 +111,7 @@ export function reviewCSV(
             ? matches.length === 1
                 ? matches[0].id
                 : null
-            : fallback
+            : ruleCategory(get('payee'), rules) || fallback
         const debit = parseMoney(get('debit') || '0')
         const credit = parseMoney(get('credit') || '0')
         const amount = split

@@ -1,5 +1,6 @@
 'use client'
 
+import { MerchantRules } from '@/features/automation/rules'
 import { LoadError } from '@/components/load-error'
 import { Clock } from 'lucide-react'
 import { useId } from 'react'
@@ -83,6 +84,7 @@ const Page = () => {
             <div className="space-y-4 lg:space-y-6">
                 <PreferencesCard />
                 <QuickEntryDefaults />
+                <MerchantRules />
             </div>
             <TelegramSettings />
         </div>

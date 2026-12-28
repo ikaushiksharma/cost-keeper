@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import type { PropsWithChildren } from 'react'
+import { OfflineIdentity } from '@/features/automation/offline'
 import { ClerkProvider } from '@clerk/nextjs'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import { QueryProviders } from '@/providers/query-provider'
@@ -52,6 +53,7 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                                 enableSystem
                                 disableTransitionOnChange
                             >
+                                <OfflineIdentity />
                                 <SheetProvider />
                                 <Toaster richColors position="top-center" />
                                 {children}

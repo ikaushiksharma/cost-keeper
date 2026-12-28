@@ -25,6 +25,7 @@ export const useQuickEntry = () => {
             return await response.json()
         },
         onSuccess: (data) => {
+            if ('preview' in data) return
             if ('parsed' in data && data.parsed) {
                 const amount = Math.abs(data.parsed.amount / 1000)
                 const isExpense = data.parsed.amount < 0

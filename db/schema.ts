@@ -238,6 +238,12 @@ export const settings = pgTable('settings', {
 export const telegramUsers = pgTable('telegram_users', {
     id: text('id').primaryKey(),
     telegramId: text('telegram_id').notNull().unique(),
+    digest: text('digest', { enum: ['off', 'daily', 'weekly', 'monthly'] })
+        .notNull()
+        .default('off'),
+    reminders: boolean('reminders').notNull().default(false),
+    lastNotice: date('last_notice'),
+    pending: text('pending'),
     telegramUsername: text('telegram_username'),
     userId: text('user_id').notNull(), // Clerk user ID
     defaultAccountId: text('default_account_id').references(() => accounts.id, {
@@ -315,4 +321,18 @@ export const reimbursements = pgTable(
         created: timestamp('created').notNull().defaultNow(),
     },
     (t) => [index('reimbursement_owner').on(t.userId)]
+)
+
+export const merchantRules = pgTable(
+    'merchant_rules',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        pattern: text('pattern').notNull(),
+        exact: boolean('exact').notNull(),
+        categoryId: text('category_id')
+            .notNull()
+            .references(() => categories.id, { onDelete: 'cascade' }),
+    },
+    (t) => [index('merchant_rule_owner').on(t.userId)]
 )

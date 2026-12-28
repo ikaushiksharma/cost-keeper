@@ -1,6 +1,7 @@
 // Render the real client components with local fixtures. No Clerk session,
 // server, database connection, or external HTTP traffic is required.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
@@ -22,6 +23,8 @@ const bundle = await build({
             import {createRoot} from 'react-dom/client'
             import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
             import {Toaster} from 'sonner'
+            import {OfflineIdentity} from './features/automation/offline'
+            import {MerchantRules} from './features/automation/rules'
             import Reports from './app/(dashboard)/reports/page'
             import Accounts from './app/(dashboard)/accounts/page'
             import Planning from './app/(dashboard)/planning/page'
@@ -35,8 +38,8 @@ import {DataCharts} from './components/data-charts'
             window.refresh=()=>client.invalidateQueries()
             createRoot(document.getElementById('root')).render(
                 <QueryClientProvider client={client}>
-                    <Toaster/>
-                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/accounts'?<Accounts/>:location.pathname==='/reports'?<Reports/>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
+                    <Toaster/><OfflineIdentity/>
+                    {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/rules'?<MerchantRules/>:location.pathname==='/accounts'?<Accounts/>:location.pathname==='/reports'?<Reports/>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
                 </QueryClientProvider>
             )
         `,
@@ -54,7 +57,7 @@ import {DataCharts} from './components/data-charts'
                 )
                 plugin.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
                     contents:
-                        "export const useUser=()=>({user:{id:'test'}});export const useRouter=()=>({});export const useSearchParams=()=>new URLSearchParams(); export default 'a'",
+                        "export const useUser=()=>({isLoaded:true,user:{id:'test'}});export const useRouter=()=>({});export const useSearchParams=()=>new URLSearchParams(); export default 'a'",
                 }))
             },
         },
@@ -89,16 +92,61 @@ try {
             amount: -129990,
         },
     ]
+    let rejectOffline = true
     let posted
     await page.route('**/*', (route) => {
         const request = route.request()
         const path = new URL(request.url()).pathname
+        if (path === '/capture.html')
+            return route.fulfill({
+                contentType: 'text/html',
+                body: readFileSync('public/capture.html'),
+            })
         if (request.resourceType() === 'document')
             return route.fulfill({
                 contentType: 'text/html',
                 body: '<!doctype html><main id="root"></main>',
             })
         const reply = (data) => route.fulfill({ json: { data } })
+        if (path === '/api/automation/rules') {
+            if (request.method() === 'POST') posted = request.postDataJSON()
+            return reply([])
+        }
+        if (path === '/api/automation/ask')
+            return reply('Net expenses · ₹150.00')
+        if (path === '/api/automation/preview') {
+            const { image } = request.postDataJSON()
+            const draft = {
+                id: '4315de63-4c70-49e6-b2c6-21bd45138bb3',
+                payee: 'Lunch',
+                amount: -12340,
+                accountId: 'a',
+                categoryId: 'f',
+                notes: '',
+                date: '2028-02-12',
+            }
+            return reply(
+                image
+                    ? [draft]
+                    : [
+                          draft,
+                          {
+                              ...draft,
+                              id: '4315de63-4c70-49e6-b2c6-21bd45138bb4',
+                              payee: 'Auto',
+                          },
+                      ]
+            )
+        }
+        if (path === '/api/automation/confirm') {
+            posted = request.postDataJSON()
+            if (posted.source === 'offline' && rejectOffline)
+                return route.fulfill({
+                    status: 409,
+                    json: { error: 'Retry this draft' },
+                })
+            return route.fulfill({ json: { created: posted.rows.length } })
+        }
         if (path === '/api/planning') {
             if (request.method() === 'POST') {
                 posted = request.postDataJSON()
@@ -450,6 +498,83 @@ try {
     assert.equal(posted.amount, 3250)
     assert.equal(posted.original, 'b')
     console.log('Transfer, settlement and partial refund passed')
+    await render('/rules')
+    await page.locator('[name=pattern]').fill('Market')
+    await page.locator('[name=category]').selectOption('f')
+    const ruleSaved = page.waitForResponse(
+        (r) => r.url().endsWith('/rules') && r.request().method() === 'POST'
+    )
+    await page.getByText('Save rule').click()
+    await ruleSaved
+    assert.equal(posted.pattern, 'Market')
+    await render('/')
+    await page.getByRole('button', { name: 'Ask', exact: true }).click()
+    await panel.getByLabel('Question').fill('How much did I spend last week?')
+    await panel.getByRole('button', { name: 'Ask', exact: true }).click()
+    await panel.getByText('Net expenses · ₹150.00').waitFor()
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    const receipt = await page.screenshot()
+    await page.getByText('Scan receipt', { exact: true }).click()
+    await panel.locator('input[type=file]').setInputFiles({
+        name: 'receipt.png',
+        mimeType: 'image/png',
+        buffer: receipt,
+    })
+    await panel.getByText('Preview entries').click()
+    await panel.getByLabel('Payee').fill('Edited receipt')
+    await panel.getByText('Save 1 entry').click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.source, 'receipt')
+    assert.equal(posted.rows[0].payee, 'Edited receipt')
+    await page.getByText('Add several', { exact: true }).click()
+    await panel.getByLabel('Transactions').fill('Lunch 12 and auto 22')
+    await panel.getByText('Preview entries').click()
+    await panel.getByText('Save 2 entries').waitFor()
+    for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 720 })
+        assert.equal(
+            await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+            0
+        )
+    }
+    await panel.getByLabel('Remove entry 2').click()
+    await panel.getByText('Save 1 entry').click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.source, 'batch')
+    assert.equal(posted.rows.length, 1)
+    console.log(
+        'Merchant rules, question, receipt review and batch correction passed'
+    )
+    await page.goto('http://localhost/capture.html')
+    await page.context().setOffline(true)
+    await page.getByLabel('Payee').fill('Offline tea')
+    await page.getByLabel('Amount ₹').fill('10.25')
+    await page.getByText('Save on device').click()
+    await page.getByText(/Draft saved/).waitFor()
+    await page.context().setOffline(false)
+    await render('/')
+    await page.getByText('Review drafts (1)').click()
+    await panel.getByRole('combobox', { name: 'Account' }).selectOption('a')
+    await panel.getByRole('combobox', { name: 'Category' }).selectOption('f')
+    await panel.getByText('Save 1 entry').click()
+    await panel.getByText('Retry this draft').waitFor()
+    const firstId = posted.rows[0].id
+    rejectOffline = false
+    await panel.getByText('Save 1 entry').click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.rows[0].amount, -10250)
+    assert.equal(posted.rows[0].id, firstId)
+    assert.equal(
+        await page.evaluate(
+            () =>
+                Object.keys(localStorage).filter((k) =>
+                    k.startsWith('ck-draft:')
+                ).length
+        ),
+        0
+    )
+    console.log('Offline entry, reconnect, failed submission and retry passed')
     assert.deepEqual(exceptions, [])
 } finally {
     await browser.close()

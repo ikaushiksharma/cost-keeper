@@ -18,10 +18,10 @@ const OfflinePage = () => {
                     network and try again.
                 </p>
                 <a
-                    href="/"
+                    href="/capture.html"
                     className="mt-6 inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
-                    Try again
+                    Record offline
                 </a>
             </div>
         </div>

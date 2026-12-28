@@ -45,6 +45,68 @@ export function ranges(month: string, today: string, annual: boolean) {
     return { selected, before, yearAgo }
 }
 
+export function summarize(
+    entries: ReportEntry[],
+    range: { from: string; to: string }
+) {
+    const days = eachDayOfInterval({
+        start: parseISO(range.from),
+        end: parseISO(range.to),
+    }).map((d) => ({ day: iso(d), spent: 0, purchases: 0 }))
+    const calendar = new Map(days.map((day) => [day.day, day]))
+    const categories = new Map<string, number>()
+    const merchants = new Map<string, number>()
+    const credits = new Map<string, number>()
+    const purchases: ReportEntry[] = []
+    let income = 0,
+        spent = 0
+    for (const r of entries) {
+        const day = calendar.get(r.day)
+        if (!day) continue
+        if (r.isIncome) {
+            income += r.amount
+            continue
+        }
+        const category = r.category || 'Uncategorized',
+            merchant = r.payee?.trim() || 'Unknown'
+        spent -= r.amount
+        day.spent -= r.amount
+        categories.set(category, (categories.get(category) || 0) - r.amount)
+        merchants.set(merchant, (merchants.get(merchant) || 0) - r.amount)
+        if (r.amount < 0) {
+            day.purchases++
+            purchases.push(r)
+        } else if (r.creditFor)
+            credits.set(r.creditFor, (credits.get(r.creditFor) || 0) + r.amount)
+    }
+    const largest = purchases
+        .map((row) => ({
+            ...row,
+            net: -row.amount - (credits.get(row.id) || 0),
+        }))
+        .filter((r) => r.net > 0)
+        .sort((a, b) => b.net - a.net)
+        .slice(0, 5)
+    return {
+        ...range,
+        income,
+        spent,
+        net: income - spent,
+        rate: income ? (100 * (income - spent)) / income : null,
+        average: Math.round(spent / days.length),
+        noSpend: days.filter((d) => !d.purchases).length,
+        days,
+        categories: Object.fromEntries(categories),
+        merchants: Array.from(merchants, ([name, value]) => ({
+            name,
+            value,
+        }))
+            .filter((r) => r.value > 0)
+            .sort((a, b) => b.value - a.value)
+            .slice(0, 5),
+        largest,
+    }
+}
 export function report(
     entries: ReportEntry[],
     month: string,
@@ -52,68 +114,6 @@ export function report(
     annual: boolean
 ) {
     const { selected, before, yearAgo } = ranges(month, today, annual)
-    function summarize(range: { from: string; to: string }) {
-        const days = eachDayOfInterval({
-            start: parseISO(range.from),
-            end: parseISO(range.to),
-        }).map((d) => ({ day: iso(d), spent: 0, purchases: 0 }))
-        const calendar = new Map(days.map((day) => [day.day, day]))
-        const categories = new Map<string, number>()
-        const merchants = new Map<string, number>()
-        const credits = new Map<string, number>()
-        const purchases: ReportEntry[] = []
-        let income = 0,
-            spent = 0
-        for (const r of entries) {
-            const day = calendar.get(r.day)
-            if (!day) continue
-            if (r.isIncome) {
-                income += r.amount
-                continue
-            }
-            const category = r.category || 'Uncategorized',
-                merchant = r.payee?.trim() || 'Unknown'
-            spent -= r.amount
-            day.spent -= r.amount
-            categories.set(category, (categories.get(category) || 0) - r.amount)
-            merchants.set(merchant, (merchants.get(merchant) || 0) - r.amount)
-            if (r.amount < 0) {
-                day.purchases++
-                purchases.push(r)
-            } else if (r.creditFor)
-                credits.set(
-                    r.creditFor,
-                    (credits.get(r.creditFor) || 0) + r.amount
-                )
-        }
-        const largest = purchases
-            .map((row) => ({
-                ...row,
-                net: -row.amount - (credits.get(row.id) || 0),
-            }))
-            .filter((r) => r.net > 0)
-            .sort((a, b) => b.net - a.net)
-            .slice(0, 5)
-        return {
-            ...range,
-            income,
-            spent,
-            net: income - spent,
-            rate: income ? (100 * (income - spent)) / income : null,
-            average: Math.round(spent / days.length),
-            noSpend: days.filter((d) => !d.purchases).length,
-            days,
-            categories: Object.fromEntries(categories),
-            merchants: Array.from(merchants, ([name, value]) => ({
-                name,
-                value,
-            }))
-                .filter((r) => r.value > 0)
-                .sort((a, b) => b.value - a.value)
-                .slice(0, 5),
-            largest,
-        }
-    }
     const end = parseISO(selected.to)
     const trends = Array.from(
         { length: annual ? end.getMonth() + 1 : 12 },
@@ -134,9 +134,9 @@ export function report(
         }
     }
     return {
-        current: summarize(selected),
-        previous: summarize(before),
-        yearAgo: annual ? null : summarize(yearAgo),
+        current: summarize(entries, selected),
+        previous: summarize(entries, before),
+        yearAgo: annual ? null : summarize(entries, yearAgo),
         trends,
         month,
         today,

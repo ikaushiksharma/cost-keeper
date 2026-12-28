@@ -1,3 +1,4 @@
+import { useRules } from '@/features/automation/rules'
 import { useNewAccount } from '@/features/accounts/hooks/use-new-account'
 import { useNewCategory } from '@/features/categories/hooks/use-new-category'
 import { useMemo, useState } from 'react'
@@ -43,6 +44,7 @@ export function ImportCard({
 }: Props) {
     const newAccount = useNewAccount()
     const newCategory = useNewCategory()
+    const rules = useRules()
     const accounts = useGetAccounts()
     const categories = useGetCategories()
     const [accountId, setAccount] = useState('')
@@ -58,9 +60,18 @@ export function ImportCard({
                 accountId,
                 categories.data ?? [],
                 fallback,
-                monthFirst
+                monthFirst,
+                rules.data
             ),
-        [data, mapping, accountId, categories.data, fallback, monthFirst]
+        [
+            data,
+            mapping,
+            accountId,
+            categories.data,
+            fallback,
+            monthFirst,
+            rules.data,
+        ]
     )
     const days = [...new Set(rows.map((row) => row.value.date))]
     const matches = useQuery({
