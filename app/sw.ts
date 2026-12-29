@@ -28,6 +28,7 @@ const PAGES = [
     '/accounts',
     '/categories',
     '/settings',
+    '/whats-new',
 ]
 
 // A page only works with the scripts of its own build, so each build has its

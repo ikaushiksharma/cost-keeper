@@ -36,6 +36,10 @@ const pages: Record<string, { title: string; description: string }> = {
         title: 'Settings',
         description: 'Defaults, preferences and integrations.',
     },
+    '/whats-new': {
+        title: 'What’s new',
+        description: 'What changed in CostKeeper, and where to find it.',
+    },
 }
 
 const greeting = () => {

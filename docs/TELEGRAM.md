@@ -124,7 +124,7 @@ Set `CRON_SECRET` in Vercel alongside the bot token. Vercel schedules `/api/cron
 - In Settings, map merchant names to categories. Exact matches take priority, followed by the longest matching substring. Matching ignores case. Rules also fill blank categories during CSV import.
 - In Overview, use **Add several** for up to 25 entries or **Scan receipt** for one INR receipt. Correct or remove rows before saving. Gemini receives the input text or resized receipt image and account and category names. Cost Keeper does not save the image. Set `GEMINI_MODEL` to override the default model.
 - **Ask** sends the question to Gemini for interpretation. The app calculates the answer from your ledger.
-- Open the production app online while signed in before using **Offline entry**. Drafts stay in this browser's local storage. Use a private device and avoid clearing site data until you reconnect, review and save the drafts in Overview. Failed submissions can be retried.
+- Entries added in the app without internet are kept on the device and sent when it is back online. Receipts, **Add several** and **Ask** need internet.
 
 ## Architecture
 

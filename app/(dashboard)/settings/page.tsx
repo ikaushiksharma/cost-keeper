@@ -1,10 +1,13 @@
 'use client'
 
+import Link from 'next/link'
+
 import { MerchantRules } from '@/features/automation/merchant-rules'
 import { LoadError } from '@/components/load-error'
 
 import { QuickEntryDefaults } from '@/components/quick-entry-defaults'
 import { TelegramSettings } from '@/components/telegram-settings'
+import { Button } from '@/components/ui/button'
 import {
     Card,
     CardContent,
@@ -16,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SwitchRow } from '@/components/switch-row'
 import { useGetSettings } from '@/features/settings/api/use-get-settings'
 import { useUpdateSettings } from '@/features/settings/api/use-update-settings'
+import { latest } from '@/lib/releases'
 
 const PreferencesCard = () => {
     const settingsQuery = useGetSettings()
@@ -60,6 +64,18 @@ const PreferencesCard = () => {
     )
 }
 
+const AboutCard = () => (
+    <Card className="flex flex-wrap items-center justify-between gap-4 p-6">
+        <div className="space-y-1.5">
+            <CardTitle>CostKeeper {latest.version}</CardTitle>
+            <CardDescription>{latest.title}.</CardDescription>
+        </div>
+        <Button asChild variant="outline">
+            <Link href="/whats-new">What’s new</Link>
+        </Button>
+    </Card>
+)
+
 const Page = () => {
     return (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-6">
@@ -67,6 +83,7 @@ const Page = () => {
                 <PreferencesCard />
                 <QuickEntryDefaults />
                 <MerchantRules />
+                <AboutCard />
             </div>
             <TelegramSettings />
         </div>
