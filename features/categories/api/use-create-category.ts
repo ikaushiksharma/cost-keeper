@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -14,14 +15,15 @@ export const useCreateCategory = () => {
         mutationFn: async (json) => {
             const response = await client.api.categories.$post({ json })
 
+            await ensureOk(response, 'Failed to create category.')
             return await response.json()
         },
         onSuccess: () => {
             toast.success('Category created.')
             queryClient.invalidateQueries({ queryKey: ['categories'] })
         },
-        onError: () => {
-            toast.error('Failed to create category.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

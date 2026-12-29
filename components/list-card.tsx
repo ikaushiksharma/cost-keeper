@@ -2,12 +2,14 @@ import type { ReactNode } from 'react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 
 type ListCardProps = {
     title: string
     count?: number
     actions?: ReactNode
     children: ReactNode
+    className?: string
 }
 
 // Shared shell for the table pages: title + count on the left, actions right.
@@ -16,19 +18,20 @@ export const ListCard = ({
     count,
     actions,
     children,
+    className,
 }: ListCardProps) => (
-    <Card>
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between lg:px-6 lg:pt-5">
+    <Card className={cn('min-w-0', className)}>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 lg:px-6 lg:pt-5">
             <h2 className="flex items-baseline gap-2 text-base font-semibold">
                 {title}
-                {count !== undefined && (
+                {!!count && (
                     <span className="text-sm font-normal text-muted-foreground tabular-nums">
                         {count}
                     </span>
                 )}
             </h2>
             {actions && (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:grow max-sm:justify-end">
                     {actions}
                 </div>
             )}

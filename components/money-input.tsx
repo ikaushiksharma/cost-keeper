@@ -7,17 +7,20 @@ type MoneyInputProps = {
     value: string
     onChange: (value: string) => void
     placeholder?: string
+    allowNegative?: boolean
     disabled?: boolean
     className?: string
     'aria-invalid'?: boolean
 }
 
-// A positive rupee amount. For signed ledger entries use AmountInput instead.
+// A rupee amount. For ledger entries, where the sign means expense or income,
+// use AmountInput instead.
 export const MoneyInput = ({
     id,
     value,
     onChange,
     placeholder = '0',
+    allowNegative = false,
     disabled,
     className,
     ...rest
@@ -26,7 +29,7 @@ export const MoneyInput = ({
         id={id}
         prefix="₹"
         inputMode="decimal"
-        allowNegativeValue={false}
+        allowNegativeValue={allowNegative}
         decimalScale={2}
         decimalsLimit={2}
         intlConfig={{ locale: 'en-IN', currency: 'INR' }}

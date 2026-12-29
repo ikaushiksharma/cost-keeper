@@ -1,28 +1,28 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type { z } from 'zod'
 
-import { Checkbox } from '@/components/ui/checkbox'
+import { Field } from '@/components/field'
+import { MoneyInput } from '@/components/money-input'
+import { Picker } from '@/components/picker'
+import { SwitchRow } from '@/components/switch-row'
 import { Button } from '@/components/ui/button'
 import {
     Form,
     FormControl,
-    FormDescription,
     FormField,
     FormItem,
     FormLabel,
     FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { insertAccountSchema } from '@/db/schema'
+import { convertAmountToMilliunits } from '@/lib/utils'
+import { accountTypes } from '@/lib/account-types'
+import { accountRequest } from '@/lib/requests'
 
-const formSchema = insertAccountSchema.pick({
-    name: true,
-    excludeFromHome: true,
-})
-
-export type FormValues = z.infer<typeof formSchema>
+export type FormValues = z.infer<typeof accountRequest>
 
 type AccountFormProps = {
     id?: string
@@ -40,9 +40,12 @@ export const AccountForm = ({
     disabled,
 }: AccountFormProps) => {
     const form = useForm<FormValues>({
-        resolver: zodResolver(formSchema),
+        resolver: zodResolver(accountRequest),
         defaultValues,
     })
+    const [opening, setOpening] = useState(
+        defaultValues?.opening ? String(defaultValues.opening / 1000) : ''
+    )
 
     const handleSubmit = (values: FormValues) => {
         onSubmit(values)
@@ -80,29 +83,77 @@ export const AccountForm = ({
                 />
 
                 <FormField
-                    name="excludeFromHome"
+                    name="type"
                     control={form.control}
                     render={({ field }) => (
-                        <FormItem className="flex items-start gap-3 space-y-0">
-                            <FormControl>
-                                <Checkbox
-                                    className="mt-1"
+                        <Field label="Account type">
+                            {(fieldId) => (
+                                <Picker
+                                    id={fieldId}
                                     disabled={disabled}
-                                    checked={field.value ?? false}
-                                    onCheckedChange={field.onChange}
+                                    value={field.value ?? 'Bank'}
+                                    onChange={field.onChange}
+                                    options={accountTypes.map((type) => ({
+                                        value: type,
+                                        label: type,
+                                    }))}
                                 />
-                            </FormControl>
-                            <div className="space-y-1">
-                                <FormLabel>Exclude from homepage</FormLabel>
-                                <FormDescription>
-                                    Hide this account from homepage totals,
-                                    charts and filters. Its transactions stay
-                                    available in Transactions.
-                                </FormDescription>
-                            </div>
-                        </FormItem>
+                            )}
+                        </Field>
                     )}
                 />
+                <Field
+                    label="Opening balance"
+                    hint="What it held before your first entry here. For a card or loan, enter what you owe with a minus."
+                >
+                    {(fieldId) => (
+                        <MoneyInput
+                            id={fieldId}
+                            allowNegative
+                            disabled={disabled}
+                            value={opening}
+                            onChange={(value) => {
+                                setOpening(value)
+                                form.setValue(
+                                    'opening',
+                                    convertAmountToMilliunits(
+                                        Number(value) || 0
+                                    )
+                                )
+                            }}
+                        />
+                    )}
+                </Field>
+                <div className="divide-y rounded-md border">
+                    <FormField
+                        name="excludeFromHome"
+                        control={form.control}
+                        render={({ field }) => (
+                            <SwitchRow
+                                label="Hide from Overview"
+                                hint="Leaves it out of Overview totals and charts. Reports still count it."
+                                disabled={disabled}
+                                checked={field.value ?? false}
+                                onChange={field.onChange}
+                            />
+                        )}
+                    />
+                    {id && (
+                        <FormField
+                            name="archived"
+                            control={form.control}
+                            render={({ field }) => (
+                                <SwitchRow
+                                    label="Archive"
+                                    hint="Hides it when you add entries. Its history and recurring payments carry on."
+                                    disabled={disabled}
+                                    checked={field.value ?? false}
+                                    onChange={field.onChange}
+                                />
+                            )}
+                        />
+                    )}
+                </div>
 
                 <Button className="w-full" disabled={disabled}>
                     {id ? 'Save changes' : 'Create account'}

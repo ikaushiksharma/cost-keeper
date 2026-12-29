@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -17,16 +18,18 @@ export const useDeleteCategory = (id?: string) => {
                 param: { id },
             })
 
+            await ensureOk(response, 'Failed to delete category.')
             return await response.json()
         },
         onSuccess: () => {
             toast.success('Category deleted.')
+            queryClient.invalidateQueries({ queryKey: ['categories'] })
             queryClient.invalidateQueries({ queryKey: ['category', { id }] })
             queryClient.invalidateQueries({ queryKey: ['transactions'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
         },
-        onError: () => {
-            toast.error('Failed to delete category.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

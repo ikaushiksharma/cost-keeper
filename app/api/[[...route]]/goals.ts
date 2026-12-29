@@ -1,6 +1,14 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import {
+    type GoalStatus,
+    contributionRequest,
+    goalPeriodRequest,
+    goalRequest,
+    newGoalRequest,
+    reorderGoalsRequest,
+} from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
 import { and, asc, desc, eq, gte, lte, ne, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { Hono } from 'hono'
@@ -18,42 +26,7 @@ import { DEFAULT_CARRY } from '@/lib/goals'
 import { ownsRows } from '@/lib/ownership'
 import { transactionDay } from '@/lib/transaction-day'
 
-const kindSchema = z.enum(['save', 'payoff', 'allowance'])
-const cadenceSchema = z.enum([
-    'month',
-    'quarter',
-    'half_year',
-    'year',
-    'custom',
-])
-const carrySchema = z.enum(['none', 'surplus', 'shortfall', 'both'])
-const statusSchema = z.enum(['active', 'paused', 'archived'])
 const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use yyyy-MM-dd')
-
-const periodSchema = z
-    .object({
-        startsOn: dayString,
-        endsOn: dayString,
-        // Milliunits, always positive.
-        targetAmount: z.number().int().positive(),
-        // Signed milliunits carried in from the previous period.
-        carryIn: z.number().int().optional(),
-        label: z.string().trim().max(60).nullable().optional(),
-    })
-    .refine((p) => p.endsOn >= p.startsOn, {
-        message: 'End date must be on or after the start date',
-        path: ['endsOn'],
-    })
-
-const goalFieldsSchema = z.object({
-    name: z.string().trim().min(1).max(80),
-    kind: kindSchema,
-    cadence: cadenceSchema,
-    carryOver: carrySchema.optional(),
-    categoryId: z.string().nullable().optional(),
-    accountId: z.string().nullable().optional(),
-    notes: z.string().max(500).nullable().optional(),
-})
 
 const idParam = z.object({ id: z.string() })
 const periodParam = z.object({ id: z.string(), periodId: z.string() })
@@ -98,7 +71,7 @@ async function hasOverlap(
 // Goals with every period and the amount contributed inside each period.
 export async function loadGoals(
     userId: string,
-    filter: { id?: string; status?: z.infer<typeof statusSchema> | 'all' }
+    filter: { id?: string; status?: GoalStatus | 'all' }
 ) {
     const goalRows = await db
         .select({
@@ -142,7 +115,7 @@ export async function loadGoals(
             targetAmount: goalPeriods.targetAmount,
             carryIn: goalPeriods.carryIn,
             closedAt: goalPeriods.closedAt,
-            done: sql<number>`coalesce(sum(abs(${transactions.amount})), 0)`.mapWith(
+            done: sql<number>`coalesce(sum(-${transactions.amount}::bigint), 0)`.mapWith(
                 Number
             ),
             count: sql<number>`count(${transactions.id})`.mapWith(Number),
@@ -212,7 +185,7 @@ const app = new Hono()
                 .select({
                     goalId: goals.id,
                     month,
-                    total: sql<number>`sum(abs(${transactions.amount}))`.mapWith(
+                    total: sql<number>`sum(-${transactions.amount}::bigint)`.mapWith(
                         Number
                     ),
                     count: sql<number>`count(*)`.mapWith(Number),
@@ -252,7 +225,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator('json', goalFieldsSchema.extend({ period: periodSchema })),
+        zValidator('json', newGoalRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -270,10 +243,11 @@ const app = new Hono()
                 )
             }
 
-            const goalId = createId()
+            const nextId = opIds(ctx)
+            const goalId = nextId()
             // Contributions need a category; give the goal its own unless one
             // was picked, so it also shows up in Quick Add matching.
-            const categoryId = values.categoryId || createId()
+            const categoryId = values.categoryId || nextId()
 
             await runBatch([
                 ...(values.categoryId
@@ -299,7 +273,7 @@ const app = new Hono()
                     sortOrder: sql`(select coalesce(max(${goals.sortOrder}), -1) + 1 from ${goals} where ${goals.userId} = ${auth.userId})`,
                 }),
                 db.insert(goalPeriods).values({
-                    id: createId(),
+                    id: nextId(),
                     goalId,
                     startsOn: period.startsOn,
                     endsOn: period.endsOn,
@@ -317,10 +291,7 @@ const app = new Hono()
     .patch(
         '/reorder',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({ ids: z.array(z.string()).min(1).max(500) })
-        ),
+        zValidator('json', reorderGoalsRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -344,10 +315,7 @@ const app = new Hono()
         '/:id',
         clerkMiddleware(),
         zValidator('param', idParam),
-        zValidator(
-            'json',
-            goalFieldsSchema.extend({ status: statusSchema }).partial()
-        ),
+        zValidator('json', goalRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -403,11 +371,24 @@ const app = new Hono()
                 return ctx.json({ error: 'Not found.' }, 404)
             }
 
-            // Contributions stay in the ledger as ordinary transactions.
+            // Imported targets are bookkeeping, never expenses. Remove them before
+            // unlinking real contributions in the same atomic batch.
             await runBatch([
                 db
+                    .delete(transactions)
+                    .where(
+                        and(
+                            eq(transactions.goalId, id),
+                            eq(transactions.goalRole, 'target')
+                        )
+                    ),
+                db
                     .update(transactions)
-                    .set({ goalId: null, goalRole: null })
+                    .set({
+                        goalId: null,
+                        goalRole: null,
+                        source: sql`case when ${transactions.linkedId} is not null then 'transfer' else ${transactions.source} end`,
+                    })
                     .where(eq(transactions.goalId, id)),
                 db.delete(goals).where(eq(goals.id, id)),
             ])
@@ -418,7 +399,7 @@ const app = new Hono()
         '/:id/periods',
         clerkMiddleware(),
         zValidator('param', idParam),
-        zValidator('json', periodSchema),
+        zValidator('json', goalPeriodRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -442,7 +423,7 @@ const app = new Hono()
             const [data] = await db
                 .insert(goalPeriods)
                 .values({
-                    id: createId(),
+                    id: opIds(ctx)(),
                     goalId: id,
                     startsOn: values.startsOn,
                     endsOn: values.endsOn,
@@ -458,7 +439,7 @@ const app = new Hono()
         '/:id/periods/:periodId',
         clerkMiddleware(),
         zValidator('param', periodParam),
-        zValidator('json', periodSchema),
+        zValidator('json', goalPeriodRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -586,17 +567,7 @@ const app = new Hono()
         '/:id/contributions',
         clerkMiddleware(),
         zValidator('param', idParam),
-        zValidator(
-            'json',
-            z.object({
-                // Milliunits, entered as a positive number.
-                amount: z.number().int().positive(),
-                date: z.coerce.date(),
-                payee: z.string().trim().max(120).nullable().optional(),
-                notes: z.string().max(500).nullable().optional(),
-                accountId: z.string().nullable().optional(),
-            })
-        ),
+        zValidator('json', contributionRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) {
@@ -621,8 +592,22 @@ const app = new Hono()
                 return ctx.json({ error: 'Account not found.' }, 400)
             }
 
-            const categoryId = goal.categoryId ?? createId()
-            const transactionId = createId()
+            const nextId = opIds(ctx)
+            const transactionId = nextId()
+            const categoryId = goal.categoryId ?? nextId()
+            const offset = values.destination ? nextId() : null
+            if (
+                values.destination &&
+                (goal.kind === 'allowance' ||
+                    values.destination === accountId ||
+                    !(await ownsRows(
+                        accounts,
+                        auth.userId,
+                        values.destination
+                    )))
+            )
+                return ctx.json({ error: 'Choose another account.' }, 400)
+            const signed = values.reverse ? values.amount : -values.amount
 
             await runBatch([
                 ...(goal.categoryId
@@ -638,18 +623,36 @@ const app = new Hono()
                               .set({ categoryId })
                               .where(eq(goals.id, goal.id)),
                       ]),
-                db.insert(transactions).values({
-                    id: transactionId,
-                    // Money leaving your pocket toward the goal.
-                    amount: -Math.abs(values.amount),
-                    date: values.date,
-                    payee: values.payee || goal.name,
-                    notes: values.notes || null,
-                    accountId,
-                    categoryId,
-                    goalId: goal.id,
-                    goalRole: 'contribution',
-                }),
+                db.insert(transactions).values([
+                    {
+                        linkedId: offset,
+                        source: 'goals',
+                        id: transactionId,
+                        // Money leaving your pocket toward the goal.
+                        amount: signed,
+                        date: values.date,
+                        payee: values.payee || goal.name,
+                        notes: values.notes || null,
+                        accountId,
+                        categoryId,
+                        goalId: goal.id,
+                        goalRole: 'contribution' as const,
+                    },
+                    ...(values.destination && offset
+                        ? [
+                              {
+                                  id: offset,
+                                  accountId: values.destination,
+                                  amount: -signed,
+                                  source: 'goal-offset',
+                                  date: values.date,
+                                  payee: goal.name,
+                                  categoryId,
+                                  linkedId: transactionId,
+                              },
+                          ]
+                        : []),
+                ]),
             ])
 
             return ctx.json({ data: { id: transactionId } })

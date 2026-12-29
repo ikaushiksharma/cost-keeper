@@ -1,0 +1,246 @@
+import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { monthRequest, planningRequest } from '@/lib/requests'
+import { zValidator } from '@hono/zod-validator'
+import { opIds } from '@/lib/op-ids'
+import { and, eq, gte, lte, sql } from 'drizzle-orm'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { addMonths, format, parseISO } from 'date-fns'
+import { expense } from '@/lib/ledger'
+import { db } from '@/db/drizzle'
+import {
+    accounts,
+    budgets,
+    categories,
+    schedules,
+    transactions,
+} from '@/db/schema'
+import { ownsRows } from '@/lib/ownership'
+import { monthEnd, nextDue, occurrences } from '@/lib/planning'
+import { today } from '@/lib/days'
+import { transactionDay } from '@/lib/transaction-day'
+import { advance } from '@/lib/schedule-posting'
+
+function previous(month: string) {
+    return format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM')
+}
+function budgetId(user: string, month: string, category: string | null) {
+    return JSON.stringify([user, month, category])
+}
+
+import { loadPlan } from '@/lib/load-plan'
+const app = new Hono()
+    .use('*', clerkMiddleware())
+    .get(
+        '/',
+        zValidator(
+            'query',
+            z.object({
+                month: monthRequest.optional(),
+                accountId: z.string().optional(),
+                home: z.string().optional(),
+            })
+        ),
+        async (c) => {
+            const user = getAuth(c)?.userId
+            if (!user) return c.json({ error: 'Unauthorized' }, 401)
+            const now = today()
+            const {
+                month = now.slice(0, 7),
+                accountId,
+                home,
+            } = c.req.valid('query')
+            const { rules, limits, plan } = await loadPlan(
+                user,
+                now,
+                month,
+                accountId,
+                home
+            )
+            return c.json({
+                data: {
+                    now,
+                    month,
+                    rules,
+                    limits,
+                    plan,
+                    automationConfigured: !!process.env.CRON_SECRET,
+                },
+            })
+        }
+    )
+    .post('/', zValidator('json', planningRequest), async (c) => {
+        const user = getAuth(c)?.userId
+        if (!user) return c.json({ error: 'Unauthorized' }, 401)
+        const body = c.req.valid('json')
+        const nextId = opIds(c)
+        const conflict = () =>
+            c.json({ error: 'This schedule changed. Refresh and retry.' }, 409)
+        if (body.action === 'budget') {
+            const { amount, categoryId, month } = body
+            if (!(await ownsRows(categories, user, categoryId)))
+                return c.json({ error: 'Invalid category' }, 400)
+            const id = budgetId(user, month, categoryId)
+            if (amount === null)
+                await db.delete(budgets).where(eq(budgets.id, id))
+            else
+                await db
+                    .insert(budgets)
+                    .values({ id, month, categoryId, amount, userId: user })
+                    .onConflictDoUpdate({ target: budgets.id, set: { amount } })
+        } else if (body.action === 'copy') {
+            const prev = previous(body.month)
+            const prior = await db
+                .select()
+                .from(budgets)
+                .where(and(eq(budgets.userId, user), eq(budgets.month, prev)))
+            if (!prior.length)
+                return c.json(
+                    { error: 'No budgets in the previous month.' },
+                    400
+                )
+            const rows = await db
+                .select({
+                    categoryId: transactions.categoryId,
+                    amount: transactions.amount,
+                })
+                .from(transactions)
+                .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+                .where(
+                    and(
+                        eq(accounts.userId, user),
+                        gte(transactionDay, `${prev}-01`),
+                        lte(transactionDay, monthEnd(prev)),
+                        expense
+                    )
+                )
+            const values = prior.map(({ categoryId, amount }) => {
+                const spent = rows.reduce(
+                    (total, row) =>
+                        !categoryId || row.categoryId === categoryId
+                            ? total - row.amount
+                            : total,
+                    0
+                )
+                return {
+                    id: budgetId(user, body.month, categoryId),
+                    userId: user,
+                    month: body.month,
+                    categoryId,
+                    amount:
+                        amount +
+                        (body.roll
+                            ? Math.max(0, amount - Math.max(0, spent))
+                            : 0),
+                }
+            })
+            if (values.some((v) => v.amount > 2147483647))
+                return c.json(
+                    { error: 'Rolled budget exceeds the supported amount.' },
+                    400
+                )
+            await db.insert(budgets).values(values).onConflictDoNothing()
+        } else if (body.action === 'save') {
+            const { action, target, ...fields } = body
+            if (
+                fields.due < '2000-01-01' ||
+                fields.due > '2099-12-31' ||
+                (fields.until && fields.until < fields.due) ||
+                (fields.subscription && fields.amount > 0)
+            )
+                return c.json(
+                    { error: 'Check the dates and subscription amount.' },
+                    400
+                )
+            if (
+                !(await ownsRows(accounts, user, fields.accountId)) ||
+                !(await ownsRows(categories, user, fields.categoryId))
+            )
+                return c.json({ error: 'Invalid account or category.' }, 400)
+            const values = {
+                ...fields,
+                revision: nextId(),
+                anchor: Number(fields.due.slice(-2)),
+            }
+            if (target) {
+                const result = await db
+                    .update(schedules)
+                    .set({
+                        ...values,
+                        anchor: sql`case when due=${fields.due}::date then anchor else ${values.anchor}::int end`,
+                    })
+                    .where(
+                        and(
+                            eq(schedules.id, target.id),
+                            eq(schedules.revision, target.revision),
+                            eq(schedules.userId, user)
+                        )
+                    )
+                    .returning()
+                if (!result.length) return conflict()
+            } else
+                await db.insert(schedules).values({
+                    ...values,
+                    id: nextId(),
+                    userId: user,
+                    paused: false,
+                })
+        } else {
+            const where = and(
+                eq(schedules.userId, user),
+                eq(schedules.id, body.id),
+                eq(schedules.revision, body.revision)
+            )
+            const [rule] = await db.select().from(schedules).where(where)
+            if (!rule) return conflict()
+            if (body.action === 'delete') {
+                if (
+                    !(await db.delete(schedules).where(where).returning())
+                        .length
+                )
+                    return conflict()
+            } else if (body.action === 'pause' || body.action === 'resume') {
+                let due = rule.due
+                if (body.action === 'resume' && rule.automatic) {
+                    while (due < today()) due = nextDue(rule, due)
+                }
+                if (body.action === 'resume' && rule.until && rule.until < due)
+                    return c.json({ error: 'Extend the end date first.' }, 400)
+                if (
+                    !(
+                        await db
+                            .update(schedules)
+                            .set({
+                                due,
+                                paused: body.action === 'pause',
+                                revision: nextId(),
+                            })
+                            .where(where)
+                            .returning()
+                    ).length
+                )
+                    return conflict()
+            } else {
+                if (
+                    rule.paused ||
+                    !occurrences(rule, rule.due).length ||
+                    (body.action === 'post' && rule.due > today())
+                )
+                    return c.json({ error: 'This payment is not due.' }, 400)
+                const amount = body.amount
+                    ? Math.sign(rule.amount) * body.amount
+                    : rule.amount
+                if (
+                    !(await advance(
+                        rule,
+                        [rule.due],
+                        body.action === 'skip' ? null : amount,
+                        nextId
+                    ))
+                )
+                    return conflict()
+            }
+        }
+        return c.json({ ok: true })
+    })
+export default app

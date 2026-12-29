@@ -28,10 +28,9 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 ### 4. Run Database Migration
 
-Generate and run the migration for the new `telegram_users` table:
+Apply the checked-in migrations through `0011_automation.sql` before deploying v1.9.
 
 ```bash
-bun run db:generate
 bun run db:migrate
 ```
 
@@ -106,6 +105,26 @@ The bot uses Gemini AI to parse your messages and automatically:
 | `/accounts`    | List your accounts             |
 | `/categories`  | List your categories           |
 | `/setdefaults` | Set default account/category   |
+
+## Reports and automation
+
+Use a linked private chat. Try `/today`, `/week`, `/month`, `/summary`, `/budget`, `/goals`, `/recent`, `/due` or `/available`. Ask a question such as `/ask How much did I spend this month?` for a read-only answer across accounts.
+
+Single entries can post immediately. For multiple entries in one message, review the preview and send `/confirm` or `/cancel`. Use `/undo` within ten minutes to remove the last entry or batch.
+
+Both scheduled features start disabled.
+
+- Choose `/digest daily`, `/digest weekly` (Monday) or `/digest monthly` (first day). Stop with `/digest off`.
+- Use `/reminders on` for overdue payments, payments due through tomorrow and budget alerts at 80%. Stop with `/reminders off`.
+
+Set `CRON_SECRET` in Vercel alongside the bot token. Vercel schedules `/api/cron/notifications` daily at 03:00 UTC (08:30 IST). Other schedulers must send the secret as a bearer token.
+
+## Overview and Settings
+
+- In Settings, map merchant names to categories. Exact matches take priority, followed by the longest matching substring. Matching ignores case. Rules also fill blank categories during CSV import.
+- In Overview, use **Add several** for up to 25 entries or **Scan receipt** for one INR receipt. Correct or remove rows before saving. Gemini receives the input text or resized receipt image and account and category names. Cost Keeper does not save the image. Set `GEMINI_MODEL` to override the default model.
+- **Ask** sends the question to Gemini for interpretation. The app calculates the answer from your ledger.
+- Entries added in the app without internet are kept on the device and sent when it is back online. Receipts, **Add several** and **Ask** need internet.
 
 ## Architecture
 

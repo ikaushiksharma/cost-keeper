@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -21,19 +22,19 @@ export const useBulkCreateTransactions = () => {
                     json,
                 }
             )
+            await ensureOk(response, 'Failed to create transaction(s).')
             return await response.json()
         },
-        onSuccess: () => {
-            toast.success('Transaction(s) created.')
+        onSuccess: (_, rows) => {
+            toast.success(
+                `Imported ${rows.length} transaction${rows.length === 1 ? '' : 's'}.`
+            )
             queryClient.invalidateQueries({ queryKey: ['transactions'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
             queryClient.invalidateQueries({ queryKey: ['goals'] })
             queryClient.invalidateQueries({ queryKey: ['goal'] })
             queryClient.invalidateQueries({ queryKey: ['goal-contributions'] })
             queryClient.invalidateQueries({ queryKey: ['goal-stats'] })
-        },
-        onError: () => {
-            toast.error('Failed to create transaction(s).')
         },
     })
 

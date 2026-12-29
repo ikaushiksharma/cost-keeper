@@ -7,6 +7,7 @@ export const useGetLastMonthIncome = (enabled: boolean = false) => {
     const query = useQuery({
         queryKey: ['last-month-income'],
         enabled,
+        staleTime: 0,
         queryFn: async () => {
             const response =
                 await client.api.transactions['last-month-income'].$get()

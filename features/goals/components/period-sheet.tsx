@@ -76,8 +76,7 @@ export const PeriodSheet = () => {
                 periodProgress(goal.kind, latest)
             )
         }
-        // Round to whole rupees for display.
-        setCarry(carryIn ? String(Math.abs(Math.round(carryIn))) : '')
+        setCarry(carryIn ? String(Math.abs(carryIn)) : '')
         setCarryDirection(carryIn < 0 ? 'subtract' : 'add')
     }, [isOpen, goal, periodId])
 

@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -19,6 +20,7 @@ export const useBulkDeleteCategories = () => {
             const response = await client.api.categories['bulk-delete'].$post({
                 json,
             })
+            await ensureOk(response, 'Failed to delete categories.')
             return await response.json()
         },
         onSuccess: () => {
@@ -26,8 +28,8 @@ export const useBulkDeleteCategories = () => {
             queryClient.invalidateQueries({ queryKey: ['categories'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
         },
-        onError: () => {
-            toast.error('Failed to delete categories.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

@@ -3,18 +3,11 @@ import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { db } from '@/db/drizzle'
-import {
-    accounts,
-    categories,
-    settings,
-    telegramUsers,
-    transactions,
-} from '@/db/schema'
-import { parseTransactionMessage } from '@/lib/gemini'
+import { accounts, categories, settings, telegramUsers } from '@/db/schema'
+import { handleFinance } from '@/lib/telegram-finance'
 import { upsertSettings } from '@/lib/settings'
 import {
     answerCallbackQuery,
-    formatAmount,
     parseUpdate,
     sendMessage,
     sendInlineKeyboard,
@@ -41,6 +34,13 @@ I help you track expenses right from Telegram\\!
 /setdefaults \\- Set default account/category
 /help \\- Show this message
 
+*Reports*
+/today /week /month /recent /budget /goals /available /due
+/ask How much did I spend on food last month?
+/digest daily, weekly, monthly or off
+/reminders on or off
+/confirm /cancel /undo
+
 *Add transactions:*
 Just send me a message like:
 • "Spent 50 on groceries"
@@ -65,6 +65,12 @@ const app = new Hono()
 
         // Handle callback queries (inline button presses)
         if (update?.callback_query) {
+            if (
+                update.callback_query.message?.chat.type !== 'private' ||
+                update.callback_query.message.chat.id !==
+                    update.callback_query.from.id
+            )
+                return ctx.json({ ok: true })
             await handleCallbackQuery(update.callback_query)
             return ctx.json({ ok: true })
         }
@@ -74,18 +80,35 @@ const app = new Hono()
         }
 
         const { message } = update
+        if (
+            message.chat.type !== 'private' ||
+            message.chat.id !== message.from.id
+        )
+            return ctx.json({ ok: true })
         const chatId = message.chat.id
         const telegramId = message.from.id.toString()
         const text = update.message.text.trim()
 
         // Handle commands
-        if (text.startsWith('/')) {
+        if (
+            /^\/(start|help|link|status|accounts|categories|setdefaults)(?:\s|$)/i.test(
+                text
+            )
+        ) {
             await handleCommand(chatId, telegramId, text, message.from.username)
             return ctx.json({ ok: true })
         }
 
         // Handle transaction message
-        await handleTransactionMessage(chatId, telegramId, text)
+        const reply = await handleFinance(
+            chatId,
+            text,
+            message.message_id
+        ).catch(
+            () =>
+                'Could not process that request. Check your history before retrying.'
+        )
+        await sendMessage(chatId, reply.slice(0, 4000))
         return ctx.json({ ok: true })
     })
     // Setup webhook (call this once to configure)
@@ -210,7 +233,14 @@ async function handleLinkCommand(
             // Update existing link
             await db
                 .update(telegramUsers)
-                .set({ userId, telegramUsername: username })
+                .set({
+                    userId,
+                    telegramUsername: username,
+                    pending: null,
+                    digest: 'off',
+                    reminders: false,
+                    lastNotice: null,
+                })
                 .where(eq(telegramUsers.telegramId, telegramId))
         } else {
             // Create new link
@@ -306,7 +336,9 @@ async function handleAccountsCommand(chatId: number, telegramId: string) {
     const userAccounts = await db
         .select({ id: accounts.id, name: accounts.name })
         .from(accounts)
-        .where(eq(accounts.userId, user.userId))
+        .where(
+            and(eq(accounts.userId, user.userId), eq(accounts.archived, false))
+        )
 
     if (userAccounts.length === 0) {
         await sendMessage(
@@ -372,7 +404,9 @@ async function handleSetDefaultsCommand(chatId: number, telegramId: string) {
     const userAccounts = await db
         .select({ id: accounts.id, name: accounts.name })
         .from(accounts)
-        .where(eq(accounts.userId, user.userId))
+        .where(
+            and(eq(accounts.userId, user.userId), eq(accounts.archived, false))
+        )
 
     if (userAccounts.length === 0) {
         await sendMessage(
@@ -519,165 +553,6 @@ async function handleCallbackQuery(callbackQuery: TelegramCallbackQuery) {
 
     // Unknown callback
     await answerCallbackQuery(queryId)
-}
-
-async function handleTransactionMessage(
-    chatId: number,
-    telegramId: string,
-    text: string
-) {
-    // Check if user is linked
-    const [user] = await db
-        .select()
-        .from(telegramUsers)
-        .where(eq(telegramUsers.telegramId, telegramId))
-
-    if (!user) {
-        await sendMessage(
-            chatId,
-            '❌ Please link your account first using /link command.'
-        )
-        return
-    }
-
-    // Get centralized settings for defaults
-    const [userSettings] = await db
-        .select({
-            defaultAccountId: settings.defaultAccountId,
-            defaultCategoryId: settings.defaultCategoryId,
-        })
-        .from(settings)
-        .where(eq(settings.userId, user.userId))
-
-    // Get user's accounts and categories for context
-    const userAccounts = await db
-        .select({ id: accounts.id, name: accounts.name })
-        .from(accounts)
-        .where(eq(accounts.userId, user.userId))
-
-    const userCategories = await db
-        .select({ id: categories.id, name: categories.name })
-        .from(categories)
-        .where(eq(categories.userId, user.userId))
-
-    const accountNames = userAccounts.map((a) => a.name)
-    const categoryNames = userCategories.map((c) => c.name)
-
-    // Check if user has accounts
-    if (userAccounts.length === 0) {
-        await sendMessage(
-            chatId,
-            '❌ Please create an account in Cost Keeper first, then use /setdefaults to set a default.'
-        )
-        return
-    }
-
-    // Parse the message with Gemini
-    await sendMessage(chatId, '🔄 Processing...')
-
-    const parsed = await parseTransactionMessage(
-        text,
-        categoryNames,
-        accountNames
-    )
-
-    if (!parsed) {
-        await sendMessage(
-            chatId,
-            "❌ I couldn't understand that as a transaction.\n\n" +
-                'Try something like:\n' +
-                '• "Spent $50 on groceries"\n' +
-                '• "Coffee $5.50 from Cash account"\n' +
-                '• "Dinner $25 category Restaurant"\n' +
-                '• "Electricity $100 on 2024-03-15"'
-        )
-        return
-    }
-
-    // Find matching account or use default from settings
-    let accountId = userSettings?.defaultAccountId || null
-    if (parsed.accountHint) {
-        const accountHint = parsed.accountHint.toLowerCase()
-        const matchingAccount = userAccounts.find(
-            (a) =>
-                a.name.toLowerCase().includes(accountHint) ||
-                accountHint.includes(a.name.toLowerCase())
-        )
-        if (matchingAccount) {
-            accountId = matchingAccount.id
-        }
-    }
-
-    // If no account found, require one
-    if (!accountId) {
-        await sendMessage(
-            chatId,
-            '❌ Please set a default account in Settings or /setdefaults, or specify an account in your message (e.g., "from Cash account").'
-        )
-        return
-    }
-
-    // Find matching category or use default from settings
-    let categoryId = userSettings?.defaultCategoryId || null
-    if (parsed.categoryHint) {
-        const categoryHint = parsed.categoryHint.toLowerCase()
-        const matchingCategory = userCategories.find(
-            (c) =>
-                c.name.toLowerCase().includes(categoryHint) ||
-                categoryHint.includes(c.name.toLowerCase())
-        )
-        if (matchingCategory) {
-            categoryId = matchingCategory.id
-        }
-    }
-
-    // If still no category, require one
-    if (!categoryId) {
-        await sendMessage(
-            chatId,
-            '❌ Please set a default category in Settings or /setdefaults, or specify a category in your message (e.g., "category Food").'
-        )
-        return
-    }
-
-    // Create the transaction
-    try {
-        await db
-            .insert(transactions)
-            .values({
-                id: createId(),
-                amount: parsed.amount,
-                payee: `${parsed.payee || parsed.categoryHint} (via TG)`,
-                notes: parsed.notes
-                    ? `${parsed.notes} (via Telegram)`
-                    : 'Added via Telegram',
-                date: parsed.date,
-                accountId: accountId,
-                categoryId: categoryId,
-            })
-            .returning()
-
-        const accountName =
-            userAccounts.find((a) => a.id === accountId)?.name || 'Unknown'
-        const categoryName =
-            userCategories.find((c) => c.id === categoryId)?.name || 'Unknown'
-
-        await sendMessage(
-            chatId,
-            `✅ Transaction added!\n\n` +
-                `💰 Amount: ${formatAmount(parsed.amount)}\n` +
-                `📁 Account: ${accountName}\n` +
-                `🏷️ Category: ${categoryName}\n` +
-                (parsed.payee ? `🏪 Payee: ${parsed.payee}\n` : '') +
-                `📅 Date: ${parsed.date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`
-        )
-    } catch (error) {
-        console.error('Error creating transaction:', error)
-        await sendMessage(
-            chatId,
-            '❌ Failed to create transaction. Please try again.'
-        )
-    }
 }
 
 export default app

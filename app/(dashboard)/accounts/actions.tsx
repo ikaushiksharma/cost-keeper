@@ -1,6 +1,7 @@
 'use client'
 
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -13,9 +14,10 @@ import { useOpenAccount } from '@/features/accounts/hooks/use-open-account'
 import { useConfirm } from '@/hooks/use-confirm'
 type ActionsProps = {
     id: string
+    href: string
 }
 
-export const Actions = ({ id }: ActionsProps) => {
+export const Actions = ({ id, href }: ActionsProps) => {
     const deleteMutation = useDeleteAccount(id)
     const { onOpen } = useOpenAccount()
     const [ConfirmDialog, confirm] = useConfirm(
@@ -46,6 +48,12 @@ export const Actions = ({ id }: ActionsProps) => {
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                        <Link href={href}>
+                            <ArrowLeftRight className="size-4 mr-2" />
+                            View transactions
+                        </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                         disabled={deleteMutation.isPending}
                         onClick={() => onOpen(id)}

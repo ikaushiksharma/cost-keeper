@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import type { PropsWithChildren } from 'react'
+import { OfflineSession } from '@/features/offline/offline-session'
 import { ClerkProvider } from '@clerk/nextjs'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import { QueryProviders } from '@/providers/query-provider'
-import { SheetProvider } from '@/providers/sheet-provider'
 import './globals.css'
+import { RecoverStart } from '@/components/recover-start'
 import { Toaster } from '@/components/ui/sonner'
 import { siteConfig } from '@/config'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,9 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
         <ClerkProvider>
             {/* next-themes writes the theme class on <html> before hydration. */}
             <html lang="en-IN" suppressHydrationWarning>
+                <head>
+                    <RecoverStart />
+                </head>
                 <body
                     className={cn(
                         geistSans.variable,
@@ -42,8 +46,8 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                 >
                     <SerwistProvider
                         swUrl="/serwist/sw.js"
-                        cacheOnNavigation
-                        reloadOnOnline
+                        cacheOnNavigation={false}
+                        reloadOnOnline={false}
                     >
                         <QueryProviders>
                             <ThemeProvider
@@ -52,7 +56,7 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                                 enableSystem
                                 disableTransitionOnChange
                             >
-                                <SheetProvider />
+                                <OfflineSession />
                                 <Toaster richColors position="top-center" />
                                 {children}
                             </ThemeProvider>

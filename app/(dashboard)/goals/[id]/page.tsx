@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import {
     Archive,
     ArrowLeft,
@@ -13,7 +14,7 @@ import {
     Wallet,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
 import { DataTable } from '@/components/data-table'
@@ -52,6 +53,7 @@ import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-
 import {
     CADENCE_LABEL,
     KIND_COPY,
+    daysLeftLabel,
     periodLabel,
     periodProgress,
     pickCurrentPeriod,
@@ -69,7 +71,8 @@ const ACTION_LABEL = {
 } as const
 
 const GoalPage = () => {
-    const { id } = useParams<{ id: string }>()
+    // From the address, because every goal shares one saved page offline.
+    const id = usePathname().split('/')[2]
     const goalQuery = useGetGoal(id)
     const goal = goalQuery.data
     const editMutation = useEditGoal(id)
@@ -94,6 +97,8 @@ const GoalPage = () => {
     const period = goal?.periods.find((p) => p.id === periodId) ?? current
     const contributionsQuery = useGetContributions(id, period)
 
+    if (goalQuery.isError && !goalQuery.data)
+        return <LoadError label="goal" query={goalQuery} />
     if (goalQuery.isLoading) return <GoalPageSkeleton />
 
     if (!goal) {
@@ -289,8 +294,8 @@ const GoalPage = () => {
             )}
 
             {period && progress ? (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                    <Card className="space-y-5 p-5 lg:col-span-6 lg:p-6">
+                <div className="grid gap-4 min-[360px]:grid-cols-2 lg:grid-cols-12">
+                    <Card className="col-span-full space-y-5 p-5 lg:col-span-6 lg:p-6">
                         <div className="flex items-center justify-between gap-3">
                             <p className="text-sm font-medium text-muted-foreground">
                                 {period.label || periodLabel(period)}
@@ -325,7 +330,7 @@ const GoalPage = () => {
                             </span>{' '}
                             {copy.done}
                             {progress.isCurrent &&
-                                `, ${progress.daysLeft} days left`}
+                                `, ${daysLeftLabel(progress.daysLeft).toLowerCase()}`}
                             {perDay !== null &&
                                 `. About ${formatRupees(Math.ceil(perDay))} a day to finish on time.`}
                         </p>
@@ -336,7 +341,7 @@ const GoalPage = () => {
                         value={formatRupees(progress.required)}
                         note={
                             period.carryIn !== 0
-                                ? `${formatRupees(period.targetAmount)} ${period.carryIn > 0 ? '+' : '-'} ${formatRupees(Math.abs(period.carryIn))} carried`
+                                ? `${formatRupees(period.targetAmount)} ${period.carryIn > 0 ? '+' : '−'} ${formatRupees(Math.abs(period.carryIn))} carried`
                                 : undefined
                         }
                     />
@@ -373,23 +378,32 @@ const GoalPage = () => {
                             ? 'Spending'
                             : 'Contributions'}
                     </h3>
-                    {contributionsQuery.isLoading ? (
+                    {contributionsQuery.isError ? (
+                        <LoadError
+                            label="contributions"
+                            query={contributionsQuery}
+                        />
+                    ) : contributionsQuery.isLoading ? (
                         <div className="space-y-3">
                             <Skeleton className="h-10 w-full sm:max-w-xs" />
                             <Skeleton className="h-48 w-full" />
                         </div>
                     ) : (
                         <DataTable
+                            key={period.id}
                             filterKey="payee"
                             filterPlaceholder="Search descriptions"
                             columns={columns}
                             data={contributionsQuery.data ?? []}
                             amountKey="amount"
                             disabled={deleteTransactions.isPending}
-                            onDelete={(rows) =>
-                                deleteTransactions.mutate({
-                                    ids: rows.map((r) => r.original.id),
-                                })
+                            onDelete={(rows, onSuccess) =>
+                                deleteTransactions.mutate(
+                                    {
+                                        ids: rows.map((r) => r.original.id),
+                                    },
+                                    { onSuccess }
+                                )
                             }
                             emptyState={
                                 <EmptyState
@@ -428,10 +442,10 @@ const Stat = ({
     value: string
     note?: string
 }) => (
-    <Card className="flex flex-col justify-between gap-6 p-5 lg:col-span-3 lg:p-6">
+    <Card className="flex flex-col justify-between gap-6 p-4 sm:p-5 lg:col-span-3 lg:p-6">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <div className="space-y-1">
-            <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight">
+            <p className="font-mono text-xl font-semibold tabular-nums tracking-tight sm:text-2xl">
                 {value}
             </p>
             {note && (
@@ -450,8 +464,8 @@ const GoalPageSkeleton = () => (
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-4 w-40" />
         </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card className="space-y-4 p-6 lg:col-span-6">
+        <div className="grid gap-4 min-[360px]:grid-cols-2 lg:grid-cols-12">
+            <Card className="col-span-full space-y-4 p-6 lg:col-span-6">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-11 w-56" />
                 <Skeleton className="h-2 w-full rounded-full" />

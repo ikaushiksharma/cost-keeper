@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ export const useBulkDeleteTransactions = () => {
                     json,
                 }
             )
+            await ensureOk(response, 'Failed to delete transaction(s).')
             return await response.json()
         },
         onSuccess: () => {
@@ -32,8 +34,8 @@ export const useBulkDeleteTransactions = () => {
             queryClient.invalidateQueries({ queryKey: ['goal-contributions'] })
             queryClient.invalidateQueries({ queryKey: ['goal-stats'] })
         },
-        onError: () => {
-            toast.error('Failed to delete transaction(s).')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

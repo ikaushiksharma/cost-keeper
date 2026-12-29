@@ -1,7 +1,5 @@
 {
-  "id": "9b7c9c39-a3b1-42bb-ac9c-921e09b38d65",
-  "prevId": "4cba3bb6-6007-4efc-8400-cbe7a28f3328",
-  "version": "6",
+  "version": "7",
   "dialect": "postgresql",
   "tables": {
     "public.accounts": {
@@ -30,7 +28,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.categories": {
       "name": "categories",
@@ -58,7 +59,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.goal_periods": {
       "name": "goal_periods",
@@ -123,31 +127,47 @@
       },
       "indexes": {
         "goal_periods_goal_start_idx": {
-          "name": "goal_periods_goal_start_idx",
           "columns": [
-            "goal_id",
-            "starts_on"
+            {
+              "expression": "goal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": false
+          "with": {},
+          "name": "goal_periods_goal_start_idx",
+          "isUnique": false,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "goal_periods_goal_id_goals_id_fk": {
           "name": "goal_periods_goal_id_goals_id_fk",
           "tableFrom": "goal_periods",
-          "tableTo": "goals",
           "columnsFrom": [
             "goal_id"
           ],
+          "tableTo": "goals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.goals": {
       "name": "goals",
@@ -243,44 +263,60 @@
       },
       "indexes": {
         "goals_user_status_idx": {
-          "name": "goals_user_status_idx",
           "columns": [
-            "user_id",
-            "status"
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": false
+          "with": {},
+          "name": "goals_user_status_idx",
+          "isUnique": false,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "goals_category_id_categories_id_fk": {
           "name": "goals_category_id_categories_id_fk",
           "tableFrom": "goals",
-          "tableTo": "categories",
           "columnsFrom": [
             "category_id"
           ],
+          "tableTo": "categories",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "goals_account_id_accounts_id_fk": {
           "name": "goals_account_id_accounts_id_fk",
           "tableFrom": "goals",
-          "tableTo": "accounts",
           "columnsFrom": [
             "account_id"
           ],
+          "tableTo": "accounts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.settings": {
       "name": "settings",
@@ -319,32 +355,35 @@
         "settings_default_account_id_accounts_id_fk": {
           "name": "settings_default_account_id_accounts_id_fk",
           "tableFrom": "settings",
-          "tableTo": "accounts",
           "columnsFrom": [
             "default_account_id"
           ],
+          "tableTo": "accounts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "settings_default_category_id_categories_id_fk": {
           "name": "settings_default_category_id_categories_id_fk",
           "tableFrom": "settings",
-          "tableTo": "categories",
           "columnsFrom": [
             "default_category_id"
           ],
+          "tableTo": "categories",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.telegram_users": {
       "name": "telegram_users",
@@ -399,40 +438,43 @@
         "telegram_users_default_account_id_accounts_id_fk": {
           "name": "telegram_users_default_account_id_accounts_id_fk",
           "tableFrom": "telegram_users",
-          "tableTo": "accounts",
           "columnsFrom": [
             "default_account_id"
           ],
+          "tableTo": "accounts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "telegram_users_default_category_id_categories_id_fk": {
           "name": "telegram_users_default_category_id_categories_id_fk",
           "tableFrom": "telegram_users",
-          "tableTo": "categories",
           "columnsFrom": [
             "default_category_id"
           ],
+          "tableTo": "categories",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "telegram_users_telegram_id_unique": {
           "name": "telegram_users_telegram_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "telegram_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.transactions": {
       "name": "transactions",
@@ -496,56 +538,67 @@
       },
       "indexes": {
         "transactions_goal_idx": {
-          "name": "transactions_goal_idx",
           "columns": [
-            "goal_id"
+            {
+              "expression": "goal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": false
+          "with": {},
+          "name": "transactions_goal_idx",
+          "isUnique": false,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "transactions_account_id_accounts_id_fk": {
           "name": "transactions_account_id_accounts_id_fk",
           "tableFrom": "transactions",
-          "tableTo": "accounts",
           "columnsFrom": [
             "account_id"
           ],
+          "tableTo": "accounts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "transactions_category_id_categories_id_fk": {
           "name": "transactions_category_id_categories_id_fk",
           "tableFrom": "transactions",
-          "tableTo": "categories",
           "columnsFrom": [
             "category_id"
           ],
+          "tableTo": "categories",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "transactions_goal_id_goals_id_fk": {
           "name": "transactions_goal_id_goals_id_fk",
           "tableFrom": "transactions",
-          "tableTo": "goals",
           "columnsFrom": [
             "goal_id"
           ],
+          "tableTo": "goals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     }
   },
   "enums": {
@@ -599,8 +652,14 @@
   },
   "schemas": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
-  }
+    "tables": {},
+    "columns": {}
+  },
+  "id": "9b7c9c39-a3b1-42bb-ac9c-921e09b38d65",
+  "prevId": "4cba3bb6-6007-4efc-8400-cbe7a28f3328",
+  "sequences": {},
+  "policies": {},
+  "views": {},
+  "roles": {}
 }

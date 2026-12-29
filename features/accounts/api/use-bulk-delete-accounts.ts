@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -19,15 +20,17 @@ export const useBulkDeleteAccounts = () => {
             const response = await client.api.accounts['bulk-delete'].$post({
                 json,
             })
+            await ensureOk(response, 'Failed to delete account(s).')
             return await response.json()
         },
         onSuccess: () => {
             toast.success('Account(s) deleted.')
             queryClient.invalidateQueries({ queryKey: ['accounts'] })
+            queryClient.invalidateQueries({ queryKey: ['transactions'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
         },
-        onError: () => {
-            toast.error('Failed to delete account(s).')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

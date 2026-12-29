@@ -1,15 +1,24 @@
 'use client'
 
-import { useUser } from '@clerk/nextjs'
 import { usePathname } from 'next/navigation'
 
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStore } from '@/features/offline/store'
 import { Filters } from './filters'
 
 const pages: Record<string, { title: string; description: string }> = {
     '/transactions': {
         title: 'Transactions',
         description: 'Every entry in one place. Search, sort and edit.',
+    },
+    '/reports': {
+        title: 'Reports',
+        description:
+            'See where your money went and how it compares with before.',
+    },
+    '/planning': {
+        title: 'Plan',
+        description: 'What’s coming up, and what you can still spend.',
     },
     '/goals': {
         title: 'Goals',
@@ -27,6 +36,10 @@ const pages: Record<string, { title: string; description: string }> = {
         title: 'Settings',
         description: 'Defaults, preferences and integrations.',
     },
+    '/whats-new': {
+        title: 'What’s new',
+        description: 'What changed in CostKeeper, and where to find it.',
+    },
 }
 
 const greeting = () => {
@@ -37,12 +50,11 @@ const greeting = () => {
 }
 
 const OverviewTitle = () => {
-    const { user, isLoaded } = useUser()
+    const { person } = useStore()
 
-    if (!isLoaded) return <Skeleton className="h-8 w-64" />
+    if (!person) return <Skeleton className="h-8 w-64" />
 
-    const name = user?.firstName
-    return <>{name ? `${greeting()}, ${name}` : greeting()}</>
+    return <>{person.name ? `${greeting()}, ${person.name}` : greeting()}</>
 }
 
 export const PageHeader = () => {

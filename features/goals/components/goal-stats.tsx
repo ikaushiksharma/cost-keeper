@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { subDays } from 'date-fns'
 import { BarChart3 } from 'lucide-react'
 import Link from 'next/link'
@@ -159,7 +160,8 @@ const changeNote = (current: number, previous: number, noun: string) => {
     if (previous <= 0)
         return current > 0 ? `Nothing the ${noun} before` : undefined
     const pct = Math.round(((current - previous) / previous) * 100)
-    return `${pct >= 0 ? '+' : ''}${pct}% vs last ${noun}`
+    if (!pct) return `Same as last ${noun}`
+    return `${pct > 0 ? '+' : ''}${pct}% vs last ${noun}`
 }
 
 const ChartTooltip = ({
@@ -378,6 +380,8 @@ export const GoalsStats = ({ goals }: { goals: Goal[] }) => {
             .sort((a, b) => b.total - a.total)
     }, [rows, granularity, buckets, series])
 
+    if (statsQuery.isError && !statsQuery.data)
+        return <LoadError label="statistics" query={statsQuery} />
     if (statsQuery.isLoading) return <StatsSkeleton />
 
     const noun = BUCKET_NOUN[granularity]
@@ -546,6 +550,7 @@ export const GoalsStats = ({ goals }: { goals: Goal[] }) => {
                                         <Bar
                                             key={s.key}
                                             dataKey={s.key}
+                                            isAnimationActive={false}
                                             name={s.name}
                                             stackId="goals"
                                             fill={s.color}
@@ -937,6 +942,7 @@ export const GoalStats = ({ goal }: { goal: Goal }) => {
                                     />
                                     <Bar
                                         dataKey="done"
+                                        isAnimationActive={false}
                                         name={doneLabel}
                                         fill={barColor}
                                         radius={[4, 4, 0, 0]}
@@ -944,6 +950,7 @@ export const GoalStats = ({ goal }: { goal: Goal }) => {
                                     />
                                     <Line
                                         dataKey="planned"
+                                        isAnimationActive={false}
                                         name="Planned"
                                         type="linear"
                                         stroke="hsl(var(--muted-foreground))"

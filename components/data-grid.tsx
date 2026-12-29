@@ -1,37 +1,21 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { endOfMonth, format, getDaysInMonth, startOfMonth } from 'date-fns'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
+import { Meter } from '@/components/meter'
+import { Money, MoneyCounter } from '@/components/money'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Change } from '@/features/reports/change'
 import { useGetSummary } from '@/features/summary/api/use-get-summary'
-import { cn, formatCurrency, formatDateRange } from '@/lib/utils'
-
-import { CountUp } from './count-up'
-
-const Amount = ({
-    value,
-    className,
-}: {
-    value: number
-    className?: string
-}) => (
-    <span className={cn('font-mono tabular-nums tracking-tight', className)}>
-        <CountUp
-            preserveValue
-            start={0}
-            end={value}
-            decimals={2}
-            decimalPlaces={2}
-            formattingFn={formatCurrency}
-        />
-    </span>
-)
+import { cn, convertAmountToMilliunits, formatDateRange } from '@/lib/utils'
 
 export const DataGrid = () => {
-    const { data, isLoading } = useGetSummary()
+    const summary = useGetSummary()
+    const { data, isLoading } = summary
     const searchParams = useSearchParams()
     const to = searchParams.get('to') || undefined
     const from = searchParams.get('from') || undefined
@@ -48,65 +32,45 @@ export const DataGrid = () => {
     const elapsedDays = today.getDate() - 1
     const daysLeft = monthDays - elapsedDays
 
+    if (summary.isError && !summary.data)
+        return <LoadError label="your financial summary" query={summary} />
     if (isLoading) return <DataGridLoading />
 
     const income = data?.incomeAmount ?? 0
-    const expenses = Math.abs(data?.expensesAmount ?? 0)
+    const expenses = -(data?.expensesAmount ?? 0)
     const remaining = data?.remainingAmount ?? 0
-    const spentShare = income > 0 ? Math.min(expenses / income, 1) : 0
     const spentPct = income > 0 ? Math.round((expenses / income) * 100) : 0
 
     return (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card className="relative overflow-hidden p-5 lg:col-span-6 lg:p-6">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-12">
+            {summary.isError && (
+                <div className="col-span-2 lg:col-span-12">
+                    <LoadError label="your financial summary" query={summary} />
+                </div>
+            )}
+            <Card className="relative overflow-hidden p-5 col-span-2 lg:col-span-6 lg:p-6">
                 <div className="flex items-center justify-between gap-4">
                     <p className="text-sm font-medium text-muted-foreground">
-                        Left to spend
+                        Income less expenses
                     </p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                         {dateRangeLabel}
                     </p>
                 </div>
 
-                <Amount
-                    value={remaining}
-                    className={cn(
-                        'mt-3 block text-4xl font-semibold lg:text-[44px] leading-tight',
-                        remaining < 0 && 'text-expense'
-                    )}
-                />
+                <div className="mt-3 text-4xl lg:text-[44px]">
+                    <MoneyCounter
+                        value={convertAmountToMilliunits(remaining)}
+                    />
+                </div>
 
                 <div className="mt-6 space-y-2">
-                    <div className="relative">
-                        {/* biome-ignore lint/a11y/useSemanticElements: native <meter> cannot be styled consistently across browsers. */}
-                        <div
-                            className="flex h-2 overflow-hidden rounded-full bg-brand-soft"
-                            role="meter"
-                            aria-label="Share of income spent"
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.min(spentPct, 100)}
-                        >
-                            <div
-                                className={cn(
-                                    'h-full rounded-full transition-[width] duration-700 ease-out',
-                                    spentPct >= 100
-                                        ? 'bg-expense'
-                                        : 'bg-foreground'
-                                )}
-                                style={{ width: `${spentShare * 100}%` }}
-                            />
-                        </div>
-                        {showMonth && (
-                            <span
-                                aria-hidden="true"
-                                className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-brand ring-2 ring-card"
-                                style={{
-                                    left: `${(elapsedDays / monthDays) * 100}%`,
-                                }}
-                            />
-                        )}
-                    </div>
+                    <Meter
+                        label="Share of income spent"
+                        ratio={income > 0 ? expenses / income : 0}
+                        pace={showMonth ? elapsedDays / monthDays : null}
+                        fill={spentPct >= 100 ? 'bg-expense' : 'bg-foreground'}
+                    />
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                         <p className="text-sm text-muted-foreground">
                             {income > 0 ? (
@@ -141,12 +105,14 @@ export const DataGrid = () => {
             <StatCard
                 label="Income"
                 value={income}
+                before={data?.previous.income ?? 0}
                 icon={ArrowDownLeft}
                 tone="income"
             />
             <StatCard
                 label="Expenses"
                 value={expenses}
+                before={data?.previous.expenses ?? 0}
                 icon={ArrowUpRight}
                 tone="expense"
             />
@@ -156,13 +122,21 @@ export const DataGrid = () => {
 
 type StatCardProps = {
     label: string
+    // Rupees, like the rest of the summary; `before` is in milliunits.
     value: number
+    before: number
     icon: typeof ArrowUpRight
     tone: 'income' | 'expense'
 }
 
-const StatCard = ({ label, value, icon: Icon, tone }: StatCardProps) => (
-    <Card className="flex flex-col justify-between gap-6 p-5 lg:col-span-3 lg:p-6">
+const StatCard = ({
+    label,
+    value,
+    before,
+    icon: Icon,
+    tone,
+}: StatCardProps) => (
+    <Card className="flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5 lg:col-span-3 lg:gap-6 lg:p-6">
         <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-muted-foreground">{label}</p>
             <span
@@ -176,13 +150,33 @@ const StatCard = ({ label, value, icon: Icon, tone }: StatCardProps) => (
                 <Icon className="size-4" />
             </span>
         </div>
-        <Amount value={value} className="text-2xl font-semibold" />
+        <div className="space-y-2">
+            <div className="text-lg sm:text-2xl">
+                <MoneyCounter value={convertAmountToMilliunits(value)} />
+            </div>
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                {before > 0 ? (
+                    <>
+                        <Change
+                            now={convertAmountToMilliunits(value)}
+                            before={before}
+                            better={tone === 'income' ? 'more' : 'less'}
+                        />
+                        <span>
+                            from <Money value={before} /> the period before
+                        </span>
+                    </>
+                ) : (
+                    'Nothing in the period before'
+                )}
+            </p>
+        </div>
     </Card>
 )
 
 export const DataGridLoading = () => (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="space-y-4 p-5 lg:col-span-6 lg:p-6">
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-12">
+        <Card className="space-y-4 p-5 col-span-2 lg:col-span-6 lg:p-6">
             <div className="flex justify-between">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 w-28" />
@@ -197,7 +191,7 @@ export const DataGridLoading = () => (
                     <Skeleton className="h-4 w-16" />
                     <Skeleton className="size-8 rounded-full" />
                 </div>
-                <Skeleton className="h-7 w-36" />
+                <Skeleton className="h-7 w-full max-w-36" />
             </Card>
         ))}
     </div>

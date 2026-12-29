@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm'
 import {
+    type AnyPgColumn,
     boolean,
     date,
     index,
@@ -9,12 +10,14 @@ import {
     text,
     timestamp,
 } from 'drizzle-orm/pg-core'
-import { createInsertSchema } from 'drizzle-zod'
-import { z } from 'zod'
+import { accountTypes } from '../lib/account-types'
 
 export const accounts = pgTable('accounts', {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    opening: integer('opening').notNull().default(0),
+    type: text('type', { enum: accountTypes }).notNull().default('Bank'),
+    archived: boolean('archived').notNull().default(false),
     excludeFromHome: boolean('exclude_from_home').notNull().default(false),
     userId: text('user_id').notNull(),
 })
@@ -23,9 +26,9 @@ export const accountsRelations = relations(accounts, ({ many }) => ({
     transactions: many(transactions),
 }))
 
-export const insertAccountSchema = createInsertSchema(accounts)
-
 export const categories = pgTable('categories', {
+    icon: text('icon'),
+    color: text('color'),
     id: text('id').primaryKey(),
     name: text('name').notNull(),
     userId: text('user_id').notNull(),
@@ -34,8 +37,6 @@ export const categories = pgTable('categories', {
 export const categoriesRelations = relations(categories, ({ many }) => ({
     transactions: many(transactions),
 }))
-
-export const insertCategorySchema = createInsertSchema(categories)
 
 // Goals: periodic targets (save up, pay off, allowance) tracked over periods.
 export const goalKind = pgEnum('goal_kind', ['save', 'payoff', 'allowance'])
@@ -142,6 +143,12 @@ export const transactions = pgTable(
     {
         id: text('id').primaryKey(),
         amount: integer('amount').notNull(),
+        linkedId: text('linked_id').references(
+            (): AnyPgColumn => transactions.id,
+            { onDelete: 'cascade' }
+        ),
+        returned: integer('returned').notNull().default(0),
+        source: text('source').notNull().default('legacy'),
         payee: text('payee'),
         notes: text('notes'),
         date: timestamp('date', { mode: 'date' }).notNull(),
@@ -163,6 +170,11 @@ export const transactions = pgTable(
         goalRole: goalRole('goal_role'),
     },
     (t) => ({
+        linkIdx: index('transactions_link_idx').on(t.linkedId),
+        accountDateIdx: index('transactions_account_date_idx').on(
+            t.accountId,
+            t.date
+        ),
         goalIdx: index('transactions_goal_idx').on(t.goalId),
     })
 )
@@ -181,10 +193,6 @@ export const transactionsRelations = relations(transactions, ({ one }) => ({
         references: [goals.id],
     }),
 }))
-
-export const insertTransactionSchema = createInsertSchema(transactions, {
-    date: z.coerce.date<Date>(),
-})
 
 export const settings = pgTable('settings', {
     dateTimeMode: boolean('date_time_mode').default(false),
@@ -205,6 +213,12 @@ export const settings = pgTable('settings', {
 export const telegramUsers = pgTable('telegram_users', {
     id: text('id').primaryKey(),
     telegramId: text('telegram_id').notNull().unique(),
+    digest: text('digest', { enum: ['off', 'daily', 'weekly', 'monthly'] })
+        .notNull()
+        .default('off'),
+    reminders: boolean('reminders').notNull().default(false),
+    lastNotice: date('last_notice'),
+    pending: text('pending'),
     telegramUsername: text('telegram_username'),
     userId: text('user_id').notNull(), // Clerk user ID
     defaultAccountId: text('default_account_id').references(() => accounts.id, {
@@ -219,4 +233,92 @@ export const telegramUsers = pgTable('telegram_users', {
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow(),
 })
 
-export const insertTelegramUserSchema = createInsertSchema(telegramUsers)
+export const schedules = pgTable(
+    'schedules',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        revision: text('revision').notNull(),
+        name: text('name').notNull(),
+        amount: integer('amount').notNull(),
+        accountId: text('account_id')
+            .notNull()
+            .references(() => accounts.id, { onDelete: 'cascade' }),
+        categoryId: text('category_id')
+            .notNull()
+            .references(() => categories.id, { onDelete: 'cascade' }),
+        unit: text('unit', {
+            enum: ['day', 'week', 'month', 'year'],
+        }).notNull(),
+        frequency: integer('frequency').notNull(),
+        anchor: integer('anchor').notNull(),
+        due: date('due').notNull(),
+        until: date('until'),
+        automatic: boolean('automatic').notNull(),
+        subscription: boolean('subscription').notNull(),
+        paused: boolean('paused').notNull(),
+    },
+    (t) => [
+        index('schedule_owner').on(t.userId),
+        index('schedule_due').on(t.automatic, t.paused, t.due),
+    ]
+)
+
+export const budgets = pgTable(
+    'budgets',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        month: text('month').notNull(),
+        categoryId: text('category_id').references(() => categories.id, {
+            onDelete: 'cascade',
+        }),
+        amount: integer('amount').notNull(),
+    },
+    (t) => [index('budget_owner_month').on(t.userId, t.month)]
+)
+
+export const reimbursements = pgTable(
+    'reimbursements',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        person: text('person').notNull(),
+        amount: integer('amount').notNull(),
+        originalId: text('original_id').references(() => transactions.id, {
+            onDelete: 'cascade',
+        }),
+        settlementId: text('settlement_id').references(() => transactions.id, {
+            onDelete: 'set null',
+        }),
+        created: timestamp('created').notNull().defaultNow(),
+    },
+    (t) => [index('reimbursement_owner').on(t.userId)]
+)
+
+export const merchantRules = pgTable(
+    'merchant_rules',
+    {
+        id: text('id').primaryKey(),
+        userId: text('user_id').notNull(),
+        pattern: text('pattern').notNull(),
+        exact: boolean('exact').notNull(),
+        categoryId: text('category_id')
+            .notNull()
+            .references(() => categories.id, { onDelete: 'cascade' }),
+    },
+    (t) => [index('merchant_rule_owner').on(t.userId)]
+)
+
+// Changes sent by a device that keeps working offline. Remembering them makes
+// it safe to send one again when the answer got lost.
+export const appliedOps = pgTable(
+    'applied_ops',
+    {
+        // '<user>:<change>'
+        id: text('id').primaryKey(),
+        done: boolean('done').notNull().default(false),
+        created: timestamp('created').notNull().defaultNow(),
+    },
+    (t) => [index('applied_op_created').on(t.created)]
+)

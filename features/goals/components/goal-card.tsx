@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Card } from '@/components/ui/card'
 import {
     KIND_COPY,
+    daysLeftLabel,
     periodLabel,
     periodProgress,
     pickCurrentPeriod,
@@ -44,7 +45,7 @@ export const GoalCard = ({ goal, reordering }: GoalCardProps) => {
                     />
                 )}
                 <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="truncate font-semibold">{goal.name}</h3>
+                    <h2 className="truncate font-semibold">{goal.name}</h2>
                     <p className="text-xs text-muted-foreground">
                         {copy.label}
                         {period && ` · ${period.label || periodLabel(period)}`}
@@ -94,7 +95,7 @@ export const GoalCard = ({ goal, reordering }: GoalCardProps) => {
                         ) : (
                             progress.isCurrent && (
                                 <span className="tabular-nums">
-                                    {progress.daysLeft} days left
+                                    {daysLeftLabel(progress.daysLeft)}
                                 </span>
                             )
                         )}

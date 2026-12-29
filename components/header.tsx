@@ -1,12 +1,13 @@
-import { ClerkLoaded, ClerkLoading, UserButton } from '@clerk/nextjs'
+import { UserButton } from '@clerk/nextjs'
 import { Github } from 'lucide-react'
 import Link from 'next/link'
 
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { links } from '@/config'
+import { SyncStatus } from '@/features/offline/sync-status'
 import { Logo } from './logo'
 import { Navigation } from './navigation'
+import { Initial } from './initial'
 import { ThemeToggle } from './theme-toggle'
 
 export const Header = () => {
@@ -19,6 +20,7 @@ export const Header = () => {
                 </div>
 
                 <div className="flex items-center gap-1">
+                    <SyncStatus />
                     <Button
                         asChild
                         variant="ghost"
@@ -38,12 +40,7 @@ export const Header = () => {
                     <ThemeToggle />
 
                     <div className="ml-1 flex size-8 items-center justify-center">
-                        <ClerkLoaded>
-                            <UserButton />
-                        </ClerkLoaded>
-                        <ClerkLoading>
-                            <Skeleton className="size-7 rounded-full" />
-                        </ClerkLoading>
+                        <UserButton fallback={<Initial />} />
                     </div>
                 </div>
             </div>

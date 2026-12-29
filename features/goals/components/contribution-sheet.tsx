@@ -2,7 +2,10 @@ import { type FormEvent, useEffect, useId, useState } from 'react'
 
 import { DatePicker } from '@/components/date-picker'
 import { DateTimePicker } from '@/components/date-time-picker'
+import { Field, FormError } from '@/components/field'
 import { MoneyInput } from '@/components/money-input'
+import { Picker } from '@/components/picker'
+import { Segmented } from '@/components/segmented'
 import { Select as CreatableSelect } from '@/components/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +33,27 @@ const TITLE = {
     allowance: 'Log spending',
 } as const
 
+const DIRECTIONS = {
+    save: [
+        { value: 'in', label: 'Add' },
+        { value: 'out', label: 'Withdraw' },
+    ],
+    payoff: [
+        { value: 'in', label: 'Payment' },
+        { value: 'out', label: 'Reversal' },
+    ],
+    allowance: [
+        { value: 'in', label: 'Spending' },
+        { value: 'out', label: 'Reversal' },
+    ],
+}
+
+const REVERSED = {
+    save: 'Withdraw money',
+    payoff: 'Reverse a payment',
+    allowance: 'Reverse spending',
+} as const
+
 export const ContributionSheet = () => {
     const { isOpen, goalId, onClose } = useContributionSheet()
     const goal = useGetGoal(goalId).data
@@ -37,8 +61,15 @@ export const ContributionSheet = () => {
     const accountMutation = useCreateAccount()
     const settingsQuery = useGetSettings()
     const mutation = useCreateContribution(goalId)
-    const ids = { amount: useId(), payee: useId(), notes: useId() }
+    const ids = {
+        amount: useId(),
+        payee: useId(),
+        notes: useId(),
+        account: useId(),
+    }
 
+    const [reverse, setReverse] = useState(false)
+    const [destination, setDestination] = useState('')
     const [amount, setAmount] = useState('')
     const [date, setDate] = useState<Date | undefined>(new Date())
     const [payee, setPayee] = useState('')
@@ -49,6 +80,8 @@ export const ContributionSheet = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the sheet opens for a goal.
     useEffect(() => {
         if (!isOpen) return
+        setReverse(false)
+        setDestination('')
         setAmount('')
         setDate(new Date())
         setPayee('')
@@ -73,6 +106,8 @@ export const ContributionSheet = () => {
         setError(null)
         mutation.mutate(
             {
+                reverse,
+                destination: destination || undefined,
                 amount: Math.round(
                     convertAmountToMilliunits(Number.parseFloat(amount))
                 ),
@@ -92,15 +127,26 @@ export const ContributionSheet = () => {
         <Sheet open={isOpen || mutation.isPending} onOpenChange={onClose}>
             <SheetContent className="space-y-4">
                 <SheetHeader>
-                    <SheetTitle>{TITLE[kind]}</SheetTitle>
+                    <SheetTitle>
+                        {reverse ? REVERSED[kind] : TITLE[kind]}
+                    </SheetTitle>
                     <SheetDescription>
                         {goal
-                            ? `Counts toward ${goal.name}. It is kept out of your income and expense totals.`
+                            ? `Activity for ${goal.name}. ${kind === 'allowance' ? 'Included in spending.' : 'Tracked separately from expenses.'}`
                             : 'Counts toward this goal.'}
                     </SheetDescription>
                 </SheetHeader>
 
                 <form onSubmit={handleSubmit} className="space-y-5 pt-2">
+                    <Segmented
+                        label="Direction"
+                        className="flex w-full"
+                        value={reverse ? 'out' : 'in'}
+                        onChange={(direction) =>
+                            setReverse(direction === 'out')
+                        }
+                        options={DIRECTIONS[kind]}
+                    />
                     <div className="space-y-2">
                         <Label htmlFor={ids.amount}>
                             Amount {KIND_COPY[kind].done}
@@ -126,8 +172,11 @@ export const ContributionSheet = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <Label>From account</Label>
+                        <Label htmlFor={ids.account}>
+                            {reverse ? 'Return to account' : 'From account'}
+                        </Label>
                         <CreatableSelect
+                            id={ids.account}
                             placeholder="Pick an account"
                             options={accountOptions}
                             value={accountId}
@@ -174,12 +223,41 @@ export const ContributionSheet = () => {
                         />
                     </div>
 
-                    {error && (
-                        <p className="text-sm text-destructive">{error}</p>
+                    {kind !== 'allowance' && (
+                        <Field
+                            label={
+                                kind === 'save'
+                                    ? 'Savings or investment account (optional)'
+                                    : 'Loan or card account (optional)'
+                            }
+                            hint={
+                                kind === 'payoff'
+                                    ? 'Record principal here. Add interest separately as an expense.'
+                                    : 'Its balance goes up by the same amount.'
+                            }
+                        >
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={destination}
+                                    onChange={setDestination}
+                                    options={[
+                                        {
+                                            value: '',
+                                            label: 'No linked account',
+                                        },
+                                        ...accountOptions.filter(
+                                            (o) => o.value !== accountId
+                                        ),
+                                    ]}
+                                />
+                            )}
+                        </Field>
                     )}
+                    <FormError>{error}</FormError>
 
                     <Button className="w-full" size="lg" disabled={isPending}>
-                        {TITLE[kind]}
+                        {reverse ? REVERSED[kind] : TITLE[kind]}
                     </Button>
                 </form>
             </SheetContent>

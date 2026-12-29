@@ -72,6 +72,21 @@ export function TelegramSettings() {
         'Message the bot whenever you spend or receive money.',
     ]
 
+    const commands = [
+        { command: '/today /week /month', does: 'What came in and went out' },
+        { command: '/budget /available', does: 'Limits and what’s left' },
+        { command: '/due /goals /recent', does: 'Bills, goals, last entries' },
+        { command: '/ask', does: 'Any question about your spending' },
+        {
+            command: '/digest daily',
+            does: 'Summary: daily, weekly, monthly, off',
+        },
+        {
+            command: '/reminders on',
+            does: 'Payment and budget warnings, or off',
+        },
+    ]
+
     const examples = [
         { message: 'Spent 450 on groceries', result: '₹450 expense' },
         { message: 'Chai at Tapri 60', result: '₹60 expense, payee Tapri' },
@@ -181,6 +196,27 @@ export function TelegramSettings() {
                             </li>
                         ))}
                     </ul>
+                </div>
+
+                <div className="space-y-2">
+                    <h3 className="text-sm font-medium">
+                        Reports and reminders
+                    </h3>
+                    <dl className="divide-y rounded-md border text-sm">
+                        {commands.map(({ command, does }) => (
+                            <div
+                                key={command}
+                                className="flex flex-col gap-0.5 px-3 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+                            >
+                                <dt className="font-mono text-[13px]">
+                                    {command}
+                                </dt>
+                                <dd className="text-muted-foreground sm:text-right">
+                                    {does}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
                 </div>
             </CardContent>
         </Card>

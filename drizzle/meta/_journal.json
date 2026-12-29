@@ -57,6 +57,41 @@
       "when": 1797538323329,
       "tag": "0007_exclude_account_from_home",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798397484146,
+      "tag": "0008_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798397694797,
+      "tag": "0009_planning",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798399239082,
+      "tag": "0010_ledger_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798419937188,
+      "tag": "0011_automation",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798553328447,
+      "tag": "0012_sync",
+      "breakpoints": true
     }
   ]
 }

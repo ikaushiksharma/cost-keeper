@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { insertTransactionSchema } from '@/db/schema'
+import type { transactionRequest } from '@/lib/requests'
 import { convertAmountToMilliunits } from '@/lib/utils'
 import { DateTimePicker } from '@/components/date-time-picker'
 import { DatePicker } from '@/components/date-picker'
@@ -31,16 +31,21 @@ const formSchema = z.object({
     amount: z
         .string({ error: 'Enter an amount' })
         .min(1, 'Enter an amount')
-        .refine((v) => Number.parseFloat(v) !== 0, 'Amount must not be zero'),
+        .refine(
+            (v) =>
+                Number.isFinite(Number(v)) &&
+                convertAmountToMilliunits(Number(v)) !== 0,
+            'Enter a non-zero amount'
+        )
+        .refine(
+            (v) => Math.abs(convertAmountToMilliunits(Number(v))) <= 2147483647,
+            'Amount exceeds the transaction limit'
+        ),
     notes: z.string().nullable().optional(),
 })
 
-const apiSchema = insertTransactionSchema.omit({
-    id: true,
-})
-
 export type FormValues = z.input<typeof formSchema>
-type ApiFormValues = z.input<typeof apiSchema>
+type ApiFormValues = z.input<typeof transactionRequest>
 
 type TransactionFormProps = {
     id?: string

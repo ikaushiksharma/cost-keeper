@@ -6,7 +6,8 @@ import { Chart, ChartLoading } from './chart'
 import { SpendingPie, SpendingPieLoading } from './spending-pie'
 
 export const DataCharts = () => {
-    const { data, isLoading } = useGetSummary()
+    const { data, isLoading, isError } = useGetSummary()
+    if (!data && isError) return null
 
     return (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-6">

@@ -1,10 +1,13 @@
 'use client'
 
-import { useMemo } from 'react'
+import { type AriaAttributes, useMemo } from 'react'
 import type { SingleValue } from 'react-select'
 import CreatableSelect from 'react-select/creatable'
 
 type SelectProps = {
+    // From the label or the form field around it.
+    id?: string
+    'aria-invalid'?: AriaAttributes['aria-invalid']
     onChange: (value?: string) => void
     onCreate?: (value: string) => void
     options?: { label: string; value: string }[]
@@ -15,6 +18,8 @@ type SelectProps = {
 }
 
 export const Select = ({
+    id,
+    'aria-invalid': isInvalid,
     value,
     onChange,
     onCreate,
@@ -37,6 +42,8 @@ export const Select = ({
     }, [options, value])
     return (
         <CreatableSelect
+            inputId={id}
+            aria-invalid={isInvalid}
             placeholder={placeholder}
             className="text-sm"
             menuPortalTarget={menuPortalTarget}

@@ -12,16 +12,30 @@ import {
 import { cn } from '@/lib/utils'
 
 type DatePickerProps = {
+    id?: string
     value?: Date
     onChange?: SelectSingleEventHandler
     disabled?: boolean
+    min?: Date
+    max?: Date
+    placeholder?: string
 }
 
-export const DatePicker = ({ value, onChange, disabled }: DatePickerProps) => {
+export const DatePicker = ({
+    id,
+    value,
+    onChange,
+    disabled,
+    min,
+    max,
+    placeholder = 'Pick a date',
+}: DatePickerProps) => {
     return (
         <Popover modal={true}>
             <PopoverTrigger asChild>
                 <Button
+                    id={id}
+                    type="button"
                     disabled={disabled}
                     variant="outline"
                     className={cn(
@@ -30,16 +44,24 @@ export const DatePicker = ({ value, onChange, disabled }: DatePickerProps) => {
                     )}
                 >
                     <CalendarIcon className="size-4 mr-2" />
-                    {value ? format(value, 'PPP') : <span>Pick a date</span>}
+                    {value ? (
+                        format(value, 'd MMM yyyy')
+                    ) : (
+                        <span>{placeholder}</span>
+                    )}
                 </Button>
             </PopoverTrigger>
 
-            <PopoverContent>
+            <PopoverContent aria-label="Pick a date">
                 <Calendar
                     mode="single"
                     selected={value}
                     onSelect={onChange}
-                    disabled={disabled}
+                    disabled={[
+                        ...(min ? [{ before: min }] : []),
+                        ...(max ? [{ after: max }] : []),
+                    ]}
+                    defaultMonth={value}
                     initialFocus
                 />
             </PopoverContent>

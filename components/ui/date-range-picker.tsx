@@ -297,15 +297,15 @@ export const DateRangePicker: FC<DateRangePickerProps> = ({
             <PopoverTrigger asChild>
                 <Button
                     variant="outline"
-                    aria-label="Filter by date range"
                     className="sm:w-auto w-full justify-start gap-2 bg-card font-normal tabular-nums"
                 >
                     <CalendarIcon className="size-4 text-muted-foreground shrink-0" />
                     <div className="flex-1 text-left">
+                        <span className="sr-only">Date range: </span>
                         <div>
                             <div>{`${formatDate(range.from, locale)}${
                                 range.to != null
-                                    ? ` - ${formatDate(range.to, locale)}`
+                                    ? ` – ${formatDate(range.to, locale)}`
                                     : ''
                             }`}</div>
                         </div>
@@ -319,7 +319,11 @@ export const DateRangePicker: FC<DateRangePickerProps> = ({
                     </div>
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align={align} className="w-auto">
+            <PopoverContent
+                aria-label="Pick dates"
+                align={align}
+                className="w-auto"
+            >
                 <div className="flex">
                     <div className="flex">
                         <div className="flex flex-col">
@@ -368,7 +372,10 @@ export const DateRangePicker: FC<DateRangePickerProps> = ({
                                         setPreset(value)
                                     }}
                                 >
-                                    <SelectTrigger className="w-[180px] mx-auto mb-2">
+                                    <SelectTrigger
+                                        aria-label="Common ranges"
+                                        className="w-[180px] mx-auto mb-2"
+                                    >
                                         <SelectValue placeholder="Select..." />
                                     </SelectTrigger>
                                     <SelectContent>

@@ -1,5 +1,6 @@
 export const links = {
-    sourceCode: 'https://github.com/ikaushiksharma/costkeeper',
+    sourceCode: 'https://github.com/ikaushiksharma/cost-keeper',
+    releases: 'https://github.com/ikaushiksharma/cost-keeper/releases',
 } as const
 
 import type { Metadata } from 'next'

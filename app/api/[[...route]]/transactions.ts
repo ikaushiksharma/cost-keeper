@@ -1,12 +1,22 @@
+import { flow, expense, income } from '@/lib/ledger'
+import { APP_TIME_ZONE } from '@/lib/goals'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import {
+    copyIncomeRequest,
+    idsRequest,
+    importMatchesRequest,
+    importRequest,
+    transactionRequest,
+} from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
+import { OP_HEADERS } from '@/lib/ops'
 import { endOfMonth, format, parseISO, startOfMonth, subMonths } from 'date-fns'
 import {
     and,
+    asc,
     desc,
     eq,
-    gt,
     gte,
     inArray,
     isNull,
@@ -19,26 +29,29 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 
 import { db } from '@/db/drizzle'
-import {
-    accounts,
-    categories,
-    goals,
-    insertTransactionSchema,
-    transactions,
-} from '@/db/schema'
-import { parseTransactionMessage } from '@/lib/gemini'
+import { accounts, categories, goals, transactions } from '@/db/schema'
+import { prepare, postEntries } from '@/lib/capture'
 import { ownsRows } from '@/lib/ownership'
-import { today, transactionDay } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
+import { transactionDay } from '@/lib/transaction-day'
 
 const DEFAULT_PAGE_SIZE = 20
 
-// Goal links are only written by the goals API, which checks the goal belongs
-// to the user. Generic writes must not be able to attach rows to any goal.
-const writableTransactionSchema = insertTransactionSchema.omit({
-    id: true,
-    goalId: true,
-    goalRole: true,
-})
+// A stable primary key makes retries and concurrent copies atomic without
+// conflating two distinct salary payments of the same amount.
+function incomeSource(userId: string, month = today().slice(0, 7)) {
+    const previous = subMonths(parseISO(`${month}-01`), 1)
+    const copyId = sql<string>`'income_' || md5(${transactions.id} || ':' || ${month}::text)`
+    const destination = sql<string>`to_char(${transactionDay} + interval '1 month', 'YYYY-MM-DD')`
+    const filter = and(
+        eq(accounts.userId, userId),
+        gte(transactionDay, format(startOfMonth(previous), 'yyyy-MM-dd')),
+        lte(transactionDay, format(endOfMonth(previous), 'yyyy-MM-dd')),
+        income,
+        eq(accounts.archived, false)
+    )
+    return { copyId, destination, filter }
+}
 
 const app = new Hono()
     .get(
@@ -49,6 +62,17 @@ const app = new Hono()
                 from: z.string().optional(),
                 to: z.string().optional(),
                 accountId: z.string().optional(),
+                q: z.string().max(200).optional(),
+                categories: z.string().optional(),
+                accounts: z.string().optional(),
+                kind: z
+                    .enum(['income', 'expense', 'goal', 'flow', ''])
+                    .optional(),
+                min: z.string().regex(/^\d*$/).optional(),
+                max: z.string().regex(/^\d*$/).optional(),
+                source: z.string().optional(),
+                sort: z.string().optional(),
+                home: z.string().optional(),
                 limit: z.string().optional(),
                 offset: z.string().optional(),
             })
@@ -67,13 +91,28 @@ const app = new Hono()
             const lastDay = to || today()
             const firstDay = from || `${today().slice(0, 8)}01`
 
-            const pageSize = limit ? parseInt(limit, 10) : DEFAULT_PAGE_SIZE
+            const f = ctx.req.valid('query')
+            const cats = f.categories?.split(',').filter(Boolean) ?? []
+            const search = f.q?.trim()
+            const magnitude = sql`abs(${transactions.amount}::bigint)`
+            const pageSize = limit
+                ? Math.min(500, parseInt(limit, 10))
+                : DEFAULT_PAGE_SIZE
             const pageOffset = offset ? parseInt(offset, 10) : 0
 
             const data = await db
                 .select({
                     id: transactions.id,
                     date: transactions.date,
+                    hasClaim: sql<boolean>`exists(select 1 from reimbursements r where r.original_id=${transactions.id})`,
+                    dayNet: sql`sum(${transactions.amount}) over(partition by ${transactionDay})`.mapWith(
+                        Number
+                    ),
+                    linkedId: transactions.linkedId,
+                    returned: transactions.returned,
+                    source: transactions.source,
+                    icon: categories.icon,
+                    color: categories.color,
                     category: categories.name,
                     categoryId: transactions.categoryId,
                     payee: transactions.payee,
@@ -97,6 +136,37 @@ const app = new Hono()
                             ? eq(transactions.accountId, accountId)
                             : undefined,
                         eq(accounts.userId, auth.userId),
+                        f.home
+                            ? and(eq(accounts.excludeFromHome, false), flow)
+                            : undefined,
+                        f.accounts
+                            ? inArray(accounts.id, f.accounts.split(','))
+                            : undefined,
+                        cats.length
+                            ? or(
+                                  inArray(transactions.categoryId, cats),
+                                  cats.includes('none')
+                                      ? isNull(transactions.categoryId)
+                                      : undefined
+                              )
+                            : undefined,
+                        search
+                            ? sql`strpos(lower(concat_ws(' ',${transactions.payee},${transactions.notes},${categories.name},${accounts.name},${goals.name})),lower(${search}::text))>0`
+                            : undefined,
+                        f.kind === 'flow'
+                            ? flow
+                            : f.kind === 'goal'
+                              ? sql`${transactions.goalId} is not null`
+                              : f.kind === 'expense'
+                                ? expense
+                                : f.kind === 'income'
+                                  ? income
+                                  : undefined,
+                        f.min ? gte(magnitude, Number(f.min)) : undefined,
+                        f.max ? lte(magnitude, Number(f.max)) : undefined,
+                        f.source
+                            ? eq(transactions.source, f.source)
+                            : undefined,
                         // Target markers are bookkeeping, not money movement.
                         or(
                             isNull(transactions.goalRole),
@@ -107,7 +177,19 @@ const app = new Hono()
                     )
                 )
                 // The id breaks ties, so paging never repeats or skips a row.
-                .orderBy(desc(transactions.date), desc(transactions.id))
+                .orderBy(
+                    f.sort === 'old'
+                        ? asc(transactions.date)
+                        : f.sort === 'largest'
+                          ? desc(magnitude)
+                          : f.sort === 'smallest'
+                            ? asc(magnitude)
+                            : f.sort === 'payee'
+                              ? asc(transactions.payee)
+                              : desc(transactions.date),
+                    desc(transactions.date),
+                    desc(transactions.id)
+                )
                 .limit(pageSize + 1) // Fetch one extra to check if there are more
                 .offset(pageOffset)
 
@@ -128,38 +210,73 @@ const app = new Hono()
             return ctx.json({ error: 'Unauthorized.' }, 401)
         }
 
-        const lastMonth = subMonths(parseISO(today()), 1)
-        const firstDay = format(startOfMonth(lastMonth), 'yyyy-MM-dd')
-        const lastDay = format(endOfMonth(lastMonth), 'yyyy-MM-dd')
-
+        const { copyId, destination, filter } = incomeSource(auth.userId)
         const data = await db
             .select({
                 id: transactions.id,
-                date: transactions.date,
+                date: sql<string>`to_char(${transactionDay}, 'YYYY-MM-DD')`,
+                destination,
+                copied: sql<boolean>`exists (select 1 from transactions as previous_copy where previous_copy.id = ${copyId})`,
+                // Old copies and manual entries lack a source ID. Flag matches
+                // for review, but allow two legitimate payments to coexist.
+                possibleMatch: sql<boolean>`exists (
+                    select 1 from transactions as candidate
+                    where candidate.account_id = ${transactions.accountId}
+                    and candidate.amount = ${transactions.amount}
+                    and candidate.payee is not distinct from ${transactions.payee}
+                    and candidate.goal_id is null and candidate.source not in ('transfer','refund','reimbursement','adjustment','goal-offset')
+                    and (candidate.date at time zone 'UTC' at time zone ${APP_TIME_ZONE})::date = ${destination}::date
+                )`,
+                linkedId: transactions.linkedId,
+                returned: transactions.returned,
+                source: transactions.source,
+                icon: categories.icon,
+                color: categories.color,
                 category: categories.name,
-                categoryId: transactions.categoryId,
                 payee: transactions.payee,
                 amount: transactions.amount,
-                notes: transactions.notes,
                 account: accounts.name,
-                accountId: transactions.accountId,
             })
             .from(transactions)
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .leftJoin(categories, eq(transactions.categoryId, categories.id))
-            .where(
-                and(
-                    eq(accounts.userId, auth.userId),
-                    gte(transactionDay, firstDay),
-                    lte(transactionDay, lastDay),
-                    gt(transactions.amount, 0),
-                    isNull(transactions.goalId)
-                )
-            )
+            .where(filter)
             .orderBy(desc(transactions.date))
 
         return ctx.json({ data })
     })
+    .post(
+        '/copy-income',
+        clerkMiddleware(),
+        zValidator('json', copyIncomeRequest),
+        async (ctx) => {
+            const auth = getAuth(ctx)
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
+            const { ids, month } = ctx.req.valid('json')
+            const thisMonth = today().slice(0, 7)
+            // One made offline may arrive after its month has ended.
+            const isQueued = !!ctx.req.header(OP_HEADERS.id)
+            if (isQueued ? month > thisMonth : month !== thisMonth)
+                return ctx.json(
+                    { error: 'The month changed. Reopen the dialog.' },
+                    409
+                )
+
+            const source = incomeSource(auth.userId, month)
+            // Copy from the ledger itself, including uncategorized historical rows.
+            // PostgreSQL clamps the date to month end before converting back to UTC.
+            const result = await db.execute(sql`
+            insert into transactions (id, date, account_id, category_id, amount, payee, notes,source)
+            select ${source.copyId}, (${source.destination}::date::timestamp at time zone ${APP_TIME_ZONE}) at time zone 'UTC',
+                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes},'copy'
+            from ${transactions}
+            inner join ${accounts} on ${transactions.accountId} = ${accounts.id}
+            where ${and(source.filter, inArray(transactions.id, ids))}
+            on conflict (id) do nothing returning id
+        `)
+            return ctx.json({ created: result.rows.length })
+        }
+    )
     .get(
         '/:id',
         zValidator(
@@ -210,7 +327,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator('json', writableTransactionSchema),
+        zValidator('json', transactionRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -247,8 +364,9 @@ const app = new Hono()
             const [data] = await db
                 .insert(transactions)
                 .values({
-                    id: createId(),
+                    id: opIds(ctx)(),
                     ...values,
+                    source: 'manual',
                     payee,
                 })
                 .returning()
@@ -257,9 +375,36 @@ const app = new Hono()
         }
     )
     .post(
+        '/import-matches',
+        clerkMiddleware(),
+        zValidator('json', importMatchesRequest),
+        async (ctx) => {
+            const auth = getAuth(ctx)
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
+            const { accountId, days } = ctx.req.valid('json')
+            const data = await db
+                .select({
+                    date: sql<string>`to_char(${transactionDay}, 'YYYY-MM-DD')`,
+                    amount: transactions.amount,
+                    payee: transactions.payee,
+                })
+                .from(transactions)
+                .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+                .where(
+                    and(
+                        eq(accounts.userId, auth.userId),
+                        eq(accounts.id, accountId),
+                        inArray(transactionDay, days),
+                        isNull(transactions.goalId)
+                    )
+                )
+            return ctx.json({ data })
+        }
+    )
+    .post(
         '/bulk-create',
         clerkMiddleware(),
-        zValidator('json', z.array(writableTransactionSchema)),
+        zValidator('json', importRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -286,12 +431,14 @@ const app = new Hono()
                 )
             }
 
+            const nextId = opIds(ctx)
             const data = await db
                 .insert(transactions)
                 .values(
                     values.map((value) => ({
-                        id: createId(),
+                        id: nextId(),
                         ...value,
+                        source: 'csv',
                     }))
                 )
                 .returning()
@@ -302,12 +449,7 @@ const app = new Hono()
     .post(
         '/bulk-delete',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                ids: z.array(z.string()),
-            })
-        ),
+        zValidator('json', idsRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -357,7 +499,7 @@ const app = new Hono()
                 id: z.string().optional(),
             })
         ),
-        zValidator('json', writableTransactionSchema),
+        zValidator('json', transactionRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const { id } = ctx.req.valid('param')
@@ -402,9 +544,14 @@ const app = new Hono()
                 .update(transactions)
                 .set(values)
                 .where(
-                    inArray(
-                        transactions.id,
-                        sql`(select id from ${transactionsToUpdate})`
+                    and(
+                        isNull(transactions.linkedId),
+                        eq(transactions.returned, 0),
+                        sql`${transactions.source} not in ('adjustment','reimbursement','refund','goal-offset','transfer') and not exists(select 1 from reimbursements r where r.original_id=transactions.id)`,
+                        inArray(
+                            transactions.id,
+                            sql`(select id from ${transactionsToUpdate})`
+                        )
                     )
                 )
                 .returning()
@@ -480,136 +627,50 @@ const app = new Hono()
         zValidator(
             'json',
             z.object({
-                message: z.string().min(1),
+                message: z.string().trim().min(1).max(4000),
                 defaultAccountId: z.string().optional(),
                 defaultCategoryId: z.string().optional(),
             })
         ),
         async (ctx) => {
             const auth = getAuth(ctx)
-            const { message, defaultAccountId, defaultCategoryId } =
-                ctx.req.valid('json')
-
-            if (!auth?.userId) {
-                return ctx.json({ error: 'Unauthorized.' }, 401)
-            }
-
-            // Get user's accounts and categories for context
-            const userAccounts = await db
-                .select({ id: accounts.id, name: accounts.name })
-                .from(accounts)
-                .where(eq(accounts.userId, auth.userId))
-
-            const userCategories = await db
-                .select({ id: categories.id, name: categories.name })
-                .from(categories)
-                .where(eq(categories.userId, auth.userId))
-
-            if (userAccounts.length === 0) {
-                return ctx.json(
-                    { error: 'Please create an account first.' },
-                    400
-                )
-            }
-
-            const accountNames = userAccounts.map((a) => a.name)
-            const categoryNames = userCategories.map((c) => c.name)
-
-            // Parse the message with Gemini
-            const parsed = await parseTransactionMessage(
-                message,
-                categoryNames,
-                accountNames
-            )
-
-            if (!parsed) {
+            if (!auth?.userId) return ctx.json({ error: 'Unauthorized' }, 401)
+            const result = await prepare(
+                auth.userId,
+                ctx.req.valid('json'),
+                true
+            ).catch(() => null)
+            if (!result)
                 return ctx.json(
                     {
-                        error: "Couldn't understand the transaction. Try something like 'Spent 50 on groceries' or 'Coffee 150 from Cash'",
+                        error: 'Could not read this entry. Check your accounts, categories and AI setup.',
                     },
-                    400
+                    422
                 )
-            }
-
-            // Find matching account or use default
-            let accountId =
-                userAccounts.find((a) => a.id === defaultAccountId)?.id ?? null
-            if (parsed.accountHint) {
-                const accountHint = parsed.accountHint.toLowerCase()
-                const matchingAccount = userAccounts.find(
-                    (a) =>
-                        a.name.toLowerCase().includes(accountHint) ||
-                        accountHint.includes(a.name.toLowerCase())
-                )
-                if (matchingAccount) {
-                    accountId = matchingAccount.id
-                }
-            }
-
-            // If no account found, use first account as fallback
-            if (!accountId) {
-                accountId = userAccounts[0].id
-            }
-
-            // Find matching category or use default
-            let categoryId =
-                userCategories.find((c) => c.id === defaultCategoryId)?.id ??
-                null
-            if (parsed.categoryHint) {
-                const categoryHint = parsed.categoryHint.toLowerCase()
-                const matchingCategory = userCategories.find(
-                    (c) =>
-                        c.name.toLowerCase().includes(categoryHint) ||
-                        categoryHint.includes(c.name.toLowerCase())
-                )
-                if (matchingCategory) {
-                    categoryId = matchingCategory.id
-                }
-            }
-
-            // If still no category, use first category or return error
-            if (!categoryId && userCategories.length > 0) {
-                categoryId = userCategories[0].id
-            }
-
-            if (!categoryId) {
+            const { items, banks, cats } = result
+            const row = items[0]
+            if (items.length !== 1 || !row.categoryId || !row.accountId)
+                return ctx.json({ preview: items })
+            const saved = await postEntries(auth.userId, items, 'quick')
+            if (!saved?.length)
                 return ctx.json(
-                    { error: 'Please create a category first.' },
-                    400
+                    {
+                        error: 'Could not save. Review the account and category.',
+                    },
+                    409
                 )
-            }
-
-            // Create the transaction
-            const [data] = await db
-                .insert(transactions)
-                .values({
-                    id: createId(),
-                    amount: parsed.amount,
-                    payee: parsed.payee || parsed.categoryHint || 'Quick Entry',
-                    notes: parsed.notes || 'Added via Quick Entry',
-                    date: parsed.date,
-                    accountId: accountId,
-                    categoryId: categoryId,
-                })
-                .returning()
-
-            const accountName =
-                userAccounts.find((a) => a.id === accountId)?.name || 'Unknown'
-            const categoryName =
-                userCategories.find((c) => c.id === categoryId)?.name ||
-                'Unknown'
-
             return ctx.json({
-                data,
+                data: saved[0],
                 parsed: {
-                    amount: parsed.amount,
-                    accountName,
-                    categoryName,
-                    payee: parsed.payee,
-                    date: parsed.date,
+                    amount: row.amount,
+                    accountName: banks.find((a) => a.id === row.accountId)
+                        ?.name,
+                    categoryName: cats.find((c) => c.id === row.categoryId)
+                        ?.name,
+                    payee: row.payee,
+                    date: row.date,
                 },
             })
         }
     )
-
 export default app

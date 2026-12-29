@@ -1,3 +1,4 @@
+import { ensureOk } from '@/lib/api-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferResponseType } from 'hono'
 import { toast } from 'sonner'
@@ -17,6 +18,7 @@ export const useDeleteAccount = (id?: string) => {
                 param: { id },
             })
 
+            await ensureOk(response, 'Failed to delete account.')
             return await response.json()
         },
         onSuccess: () => {
@@ -26,8 +28,8 @@ export const useDeleteAccount = (id?: string) => {
             queryClient.invalidateQueries({ queryKey: ['transactions'] })
             queryClient.invalidateQueries({ queryKey: ['summary'] })
         },
-        onError: () => {
-            toast.error('Failed to delete account.')
+        onError: (error) => {
+            toast.error(error.message)
         },
     })
 

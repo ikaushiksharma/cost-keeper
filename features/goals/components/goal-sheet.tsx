@@ -66,7 +66,7 @@ export const GoalSheet = () => {
     const { isOpen, id, onClose } = useGoalSheet()
     const isEdit = !!id
     const router = useRouter()
-    const ids = { name: useId(), target: useId() }
+    const ids = { name: useId(), target: useId(), account: useId() }
 
     const goalQuery = useGetGoal(id)
     const accountsQuery = useGetAccounts()
@@ -77,7 +77,7 @@ export const GoalSheet = () => {
 
     const [ConfirmDialog, confirm] = useConfirm(
         'Delete this goal?',
-        'Its periods are removed. Contributions stay in your ledger as ordinary transactions.',
+        'Its periods and imported target records are removed. Contributions stay in your ledger as ordinary transactions.',
         { confirmLabel: 'Delete', destructive: true }
     )
 
@@ -368,8 +368,11 @@ export const GoalSheet = () => {
                             )}
 
                             <div className="space-y-2">
-                                <Label>Default account</Label>
+                                <Label htmlFor={ids.account}>
+                                    Default account
+                                </Label>
                                 <CreatableSelect
+                                    id={ids.account}
                                     placeholder="Pick one later"
                                     options={accountOptions}
                                     value={accountId}

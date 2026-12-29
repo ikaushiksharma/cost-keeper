@@ -1,12 +1,13 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { categoryRequest, idsRequest } from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 
 import { db } from '@/db/drizzle'
-import { categories, insertCategorySchema } from '@/db/schema'
+import { categories } from '@/db/schema'
 
 const app = new Hono()
     .get('/', clerkMiddleware(), async (ctx) => {
@@ -19,6 +20,8 @@ const app = new Hono()
         const data = await db
             .select({
                 id: categories.id,
+                icon: categories.icon,
+                color: categories.color,
                 name: categories.name,
             })
             .from(categories)
@@ -50,6 +53,8 @@ const app = new Hono()
             const [data] = await db
                 .select({
                     id: categories.id,
+                    icon: categories.icon,
+                    color: categories.color,
                     name: categories.name,
                 })
                 .from(categories)
@@ -70,12 +75,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            insertCategorySchema.pick({
-                name: true,
-            })
-        ),
+        zValidator('json', categoryRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -87,7 +87,7 @@ const app = new Hono()
             const [data] = await db
                 .insert(categories)
                 .values({
-                    id: createId(),
+                    id: opIds(ctx)(),
                     userId: auth.userId,
                     ...values,
                 })
@@ -99,12 +99,7 @@ const app = new Hono()
     .post(
         '/bulk-delete',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                ids: z.array(z.string()),
-            })
-        ),
+        zValidator('json', idsRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -137,12 +132,7 @@ const app = new Hono()
                 id: z.string().optional(),
             })
         ),
-        zValidator(
-            'json',
-            insertCategorySchema.pick({
-                name: true,
-            })
-        ),
+        zValidator('json', categoryRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const { id } = ctx.req.valid('param')

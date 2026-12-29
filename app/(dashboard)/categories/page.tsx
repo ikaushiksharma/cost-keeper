@@ -1,5 +1,6 @@
 'use client'
 
+import { LoadError } from '@/components/load-error'
 import { Plus, Shapes } from 'lucide-react'
 
 import { DataTable } from '@/components/data-table'
@@ -20,6 +21,8 @@ const CategoriesPage = () => {
 
     const isDisabled = categoriesQuery.isLoading || deleteCategories.isPending
 
+    if (categoriesQuery.isError && !categoriesQuery.data)
+        return <LoadError label="categories" query={categoriesQuery} />
     if (categoriesQuery.isLoading) {
         return <ListCardSkeleton rows={6} />
     }
@@ -34,15 +37,18 @@ const CategoriesPage = () => {
                 </Button>
             }
         >
+            {categoriesQuery.isError && (
+                <LoadError label="categories" query={categoriesQuery} />
+            )}
             <DataTable
                 filterKey="name"
                 filterPlaceholder="Search categories"
                 columns={columns}
                 data={categories}
-                onDelete={(row) => {
+                onDelete={(row, onSuccess) => {
                     const ids = row.map((r) => r.original.id)
 
-                    deleteCategories.mutate({ ids })
+                    deleteCategories.mutate({ ids }, { onSuccess })
                 }}
                 disabled={isDisabled}
                 emptyState={

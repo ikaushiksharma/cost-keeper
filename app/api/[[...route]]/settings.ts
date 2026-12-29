@@ -1,12 +1,13 @@
 import { db } from '@/db/drizzle'
 import { accounts, categories, settings } from '@/db/schema'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { settingsRequest } from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import { ownsRows } from '@/lib/ownership'
-import { DEFAULT_SETTINGS, upsertSettings } from '@/lib/settings'
+import { upsertSettings } from '@/lib/settings'
+import { DEFAULT_SETTINGS } from '@/lib/settings-defaults'
 
 const app = new Hono()
     .get('/', clerkMiddleware(), async (ctx) => {
@@ -31,14 +32,7 @@ const app = new Hono()
     .patch(
         '/',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                dateTimeMode: z.boolean().optional(),
-                defaultAccountId: z.string().nullable().optional(),
-                defaultCategoryId: z.string().nullable().optional(),
-            })
-        ),
+        zValidator('json', settingsRequest),
 
         async (ctx) => {
             const auth = getAuth(ctx)

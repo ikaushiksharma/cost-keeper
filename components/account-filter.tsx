@@ -2,7 +2,6 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { WalletCards } from 'lucide-react'
-import qs from 'query-string'
 
 import {
     Select,
@@ -19,33 +18,22 @@ export const AccountFilter = () => {
     const router = useRouter()
     const searchParams = useSearchParams()
 
-    const { data: summary, isLoading: isLoadingSummary } = useGetSummary()
+    const { data: summary, isLoading: isLoadingSummary } = useGetSummary(
+        pathname === '/'
+    )
 
     const accountId = searchParams.get('accountId') || 'all'
-    const from = searchParams.get('from') || ''
-    const to = searchParams.get('to') || ''
 
     const onChange = (newValue: string) => {
-        const query = {
-            accountId: newValue,
-            from,
-            to,
-        }
-
-        if (newValue === 'all') query.accountId = ''
-
-        const url = qs.stringifyUrl(
-            {
-                url: pathname,
-                query,
-            },
-            { skipNull: true, skipEmptyString: true }
-        )
-
-        router.push(url)
+        const query = new URLSearchParams(searchParams)
+        query.delete('accounts')
+        if (newValue === 'all') query.delete('accountId')
+        else query.set('accountId', newValue)
+        router.push(`${pathname}?${query}`)
     }
 
-    const { data: accounts, isLoading: isLoadingAccounts } = useGetAccounts()
+    const { data: accounts, isLoading: isLoadingAccounts } =
+        useGetAccounts(true)
     const visibleAccounts =
         pathname === '/'
             ? accounts?.filter(

@@ -1,5 +1,7 @@
 'use client'
 
+import { CaptureTools } from '@/features/automation/capture-tools'
+import type { Review } from '@/features/automation/review-entries'
 import { ArrowUp, Loader2, Sparkles } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 
@@ -7,14 +9,10 @@ import { Button } from '@/components/ui/button'
 import { useGetSettings } from '@/features/settings/api/use-get-settings'
 import { useQuickEntry } from '@/features/transactions/api/use-quick-entry'
 
-const EXAMPLES = [
-    'Lunch 240 at Saravana Bhavan',
-    'Auto 85 from Cash',
-    'Salary 72,000 received',
-    'Electricity bill 1,860 yesterday',
-]
+const EXAMPLES = ['Lunch 240 at Saravana Bhavan', 'Salary 72,000 received']
 
 export function QuickTransactionEntry() {
+    const [review, setReview] = useState<Review | null>(null)
     const [message, setMessage] = useState('')
     const inputRef = useRef<HTMLInputElement>(null)
     const inputId = useId()
@@ -35,7 +33,12 @@ export function QuickTransactionEntry() {
                     settingsQuery.data?.defaultCategoryId || undefined,
             },
             {
-                onSuccess: () => {
+                onSuccess: (data) => {
+                    if ('preview' in data) {
+                        setMessage('')
+                        setReview({ source: 'batch', rows: data.preview })
+                        return
+                    }
                     setMessage('')
                 },
             }
@@ -53,6 +56,7 @@ export function QuickTransactionEntry() {
         <section aria-labelledby={`${inputId}-label`} className="space-y-2.5">
             <form
                 onSubmit={handleSubmit}
+                data-unsaved={message ? '' : undefined}
                 className="group flex items-center gap-2 rounded-lg border bg-card p-1.5 pl-4 shadow-[0_1px_2px_hsl(240_10%_10%/0.04)] transition-shadow focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
             >
                 <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
@@ -94,23 +98,24 @@ export function QuickTransactionEntry() {
                 </Button>
             </form>
 
-            <div
-                id={hintId}
-                className="flex items-center gap-2 overflow-x-auto pb-1 text-xs text-muted-foreground [scrollbar-width:none]"
-            >
-                <span className="shrink-0">
-                    AI reads amount, payee, account and date. Try
-                </span>
-                {EXAMPLES.map((example) => (
-                    <button
-                        key={example}
-                        type="button"
-                        onClick={() => fillExample(example)}
-                        className="shrink-0 rounded-full border bg-card px-2.5 py-1 text-foreground/80 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                        {example}
-                    </button>
-                ))}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <CaptureTools review={review} onReview={setReview} />
+                <div
+                    id={hintId}
+                    className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex"
+                >
+                    Try
+                    {EXAMPLES.map((example) => (
+                        <button
+                            key={example}
+                            type="button"
+                            onClick={() => fillExample(example)}
+                            className="rounded-full border bg-card px-2.5 py-1 text-foreground/80 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {example}
+                        </button>
+                    ))}
+                </div>
             </div>
         </section>
     )

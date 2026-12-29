@@ -4,13 +4,14 @@ import { useSearchParams } from 'next/navigation'
 import { client } from '@/lib/hono'
 import { convertAmountFromMilliunits } from '@/lib/utils'
 
-export const useGetSummary = () => {
+export const useGetSummary = (enabled = true) => {
     const searchParams = useSearchParams()
     const from = searchParams.get('from') || ''
     const to = searchParams.get('to') || ''
     const accountId = searchParams.get('accountId') || ''
 
     const query = useQuery({
+        enabled,
         queryKey: ['summary', { from, to, accountId }],
         queryFn: async () => {
             const response = await client.api.summary.$get({
