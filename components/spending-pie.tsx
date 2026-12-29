@@ -190,7 +190,7 @@ export const SpendingPie = ({ data = [] }: { data?: Category[] }) => {
                                                                     )
                                                                 }}
                                                             >
-                                                                {name} →
+                                                                {name}
                                                             </button>
                                                         ) : (
                                                             <Link
@@ -211,7 +211,7 @@ export const SpendingPie = ({ data = [] }: { data?: Category[] }) => {
                                                                     )
                                                                 }
                                                             >
-                                                                {icon} {name} →
+                                                                {icon} {name}
                                                             </Link>
                                                         )}
                                                     </span>

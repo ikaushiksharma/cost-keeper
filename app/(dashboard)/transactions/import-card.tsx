@@ -1,8 +1,12 @@
-import { useRules } from '@/features/automation/rules'
+import { useRules } from '@/features/automation/use-rules'
 import { useNewAccount } from '@/features/accounts/hooks/use-new-account'
 import { useNewCategory } from '@/features/categories/hooks/use-new-category'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Disclosure } from '@/components/disclosure'
+import { Field } from '@/components/field'
+import { Picker } from '@/components/picker'
+import { Checkbox } from '@/components/ui/checkbox'
 import { LoadError } from '@/components/load-error'
 import {
     Card,
@@ -22,7 +26,7 @@ import {
     maxImportRows,
     type ImportRow,
 } from '@/lib/csv-import'
-import { convertAmountFromMilliunits, formatCurrency } from '@/lib/utils'
+import { money } from '@/lib/utils'
 import { ImportTable } from './import-table'
 
 type Props = {
@@ -32,8 +36,6 @@ type Props = {
     error?: string
     pending: boolean
 }
-
-const selectClass = 'mt-1 block w-full rounded-md border bg-card p-2 text-sm'
 
 export function ImportCard({
     data,
@@ -120,62 +122,64 @@ export function ImportCard({
             <CardContent className="space-y-4">
                 <fieldset disabled={pending} className="min-w-0 space-y-4">
                     <div className="grid gap-3 text-sm sm:grid-cols-3">
-                        <label>
-                            Account
-                            <select
-                                className={selectClass}
-                                value={accountId}
-                                onChange={(e) => {
-                                    setAccount(e.target.value)
-                                    setIncluded([])
-                                }}
-                            >
-                                <option value="">Choose account</option>
-                                {accounts.data?.map((a) => (
-                                    <option key={a.id} value={a.id}>
-                                        {a.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label>
-                            Default for blank categories
-                            <select
-                                className={selectClass}
-                                value={fallback}
-                                onChange={(e) => {
-                                    setFallback(e.target.value)
-                                    setIncluded([])
-                                }}
-                            >
-                                <option value="">
-                                    Skip uncategorized rows
-                                </option>
-                                {categories.data?.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label>
-                            Numeric date order
-                            <select
-                                className={selectClass}
-                                value={monthFirst ? 'month' : 'day'}
-                                onChange={(e) => {
-                                    setMonthFirst(e.target.value === 'month')
-                                    setIncluded([])
-                                }}
-                            >
-                                <option value="day">
-                                    Day first (31/12/2026)
-                                </option>
-                                <option value="month">
-                                    Month first (12/31/2026)
-                                </option>
-                            </select>
-                        </label>
+                        <Field label="Account">
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    placeholder="Choose account"
+                                    value={accountId}
+                                    onChange={(value) => {
+                                        setAccount(value)
+                                        setIncluded([])
+                                    }}
+                                    options={(accounts.data ?? []).map((a) => ({
+                                        value: a.id,
+                                        label: a.name,
+                                    }))}
+                                />
+                            )}
+                        </Field>
+                        <Field label="Rows without a category">
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={fallback}
+                                    onChange={(value) => {
+                                        setFallback(value)
+                                        setIncluded([])
+                                    }}
+                                    options={[
+                                        { value: '', label: 'Skip them' },
+                                        ...(categories.data ?? []).map((c) => ({
+                                            value: c.id,
+                                            label: `${c.icon ?? ''} ${c.name}`,
+                                        })),
+                                    ]}
+                                />
+                            )}
+                        </Field>
+                        <Field label="Dates are written">
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={monthFirst ? 'month' : 'day'}
+                                    onChange={(value) => {
+                                        setMonthFirst(value === 'month')
+                                        setIncluded([])
+                                    }}
+                                    options={[
+                                        {
+                                            value: 'day',
+                                            label: 'Day first (31/12/2026)',
+                                        },
+                                        {
+                                            value: 'month',
+                                            label: 'Month first (12/31/2026)',
+                                        },
+                                    ]}
+                                />
+                            )}
+                        </Field>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Button
@@ -226,16 +230,22 @@ export function ImportCard({
                         </p>
                     )}
                     {issues.length > 0 && (
-                        <details className="text-sm" open>
-                            <summary className="cursor-pointer text-expense">
-                                {issues.length} invalid rows will be skipped
-                            </summary>
-                            <ul className="max-h-40 overflow-auto break-words">
+                        <Disclosure
+                            defaultOpen
+                            summary={
+                                <span className="text-expense">
+                                    {issues.length} invalid{' '}
+                                    {issues.length === 1 ? 'row' : 'rows'} will
+                                    be skipped
+                                </span>
+                            }
+                        >
+                            <ul className="max-h-40 overflow-auto break-words text-muted-foreground">
                                 {issues.map((issue) => (
                                     <li key={issue}>{issue}</li>
                                 ))}
                             </ul>
-                        </details>
+                        </Disclosure>
                     )}
                     {matches.isFetching && (
                         <p role="status">Checking for duplicates…</p>
@@ -257,14 +267,15 @@ export function ImportCard({
                                 {duplicates.map(({ line, value }) => (
                                     <label
                                         key={line}
-                                        className="flex items-baseline gap-2 break-words"
+                                        htmlFor={`include-${line}`}
+                                        className="flex items-center gap-3 break-words"
                                     >
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
+                                            id={`include-${line}`}
                                             checked={included.includes(line)}
-                                            onChange={(e) =>
+                                            onCheckedChange={(checked) =>
                                                 setIncluded(
-                                                    e.target.checked
+                                                    checked
                                                         ? [...included, line]
                                                         : included.filter(
                                                               (n) => n !== line
@@ -274,11 +285,7 @@ export function ImportCard({
                                         />
                                         Row {line} · {value.date} ·{' '}
                                         {value.payee || 'No payee'} ·{' '}
-                                        {formatCurrency(
-                                            convertAmountFromMilliunits(
-                                                value.amount
-                                            )
-                                        )}
+                                        {money(value.amount)}
                                     </label>
                                 ))}
                             </div>

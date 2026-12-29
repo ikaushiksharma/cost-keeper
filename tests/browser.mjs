@@ -24,16 +24,16 @@ const bundle = await build({
             import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
             import {Toaster} from 'sonner'
             import {OfflineIdentity} from './features/automation/offline'
-            import {MerchantRules} from './features/automation/rules'
+            import {MerchantRules} from './features/automation/merchant-rules'
             import Reports from './app/(dashboard)/reports/page'
             import Accounts from './app/(dashboard)/accounts/page'
             import Planning from './app/(dashboard)/planning/page'
-            import {HomePlan} from './features/planning/plan'
+            import {HomePlan} from './features/planning/home-plan'
             import Transactions from './app/(dashboard)/transactions/page'
             import {DataGrid} from './components/data-grid'
             import {QuickTransactionEntry} from './components/quick-transaction-entry'
-import {Recent} from './features/transactions/components/history'
-import {DataCharts} from './components/data-charts'
+            import {Recent} from './features/transactions/components/recent'
+            import {DataCharts} from './components/data-charts'
             const client = new QueryClient({defaultOptions:{queries:{retry:false}}})
             window.refresh=()=>client.invalidateQueries()
             createRoot(document.getElementById('root')).render(
@@ -56,8 +56,21 @@ import {DataCharts} from './components/data-charts'
                     (args) => ({ namespace: 'mock', path: args.path })
                 )
                 plugin.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-                    contents:
-                        "export const useUser=()=>({isLoaded:true,user:{id:'test'}});export const useRouter=()=>({});export const useSearchParams=()=>new URLSearchParams(); export default 'a'",
+                    resolveDir: process.cwd(),
+                    contents: `
+                        import {useSyncExternalStore} from 'react'
+                        // Like Next: useSearchParams follows replaceState.
+                        const listeners = new Set()
+                        const replace = history.replaceState.bind(history)
+                        history.replaceState = (...args) => { replace(...args); listeners.forEach((notify) => notify()) }
+                        const listen = (notify) => { listeners.add(notify); return () => listeners.delete(notify) }
+                        export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(listen, () => location.search))
+                        export const usePathname = () => location.pathname
+                        const router = {push(){}, replace(){}}
+                        export const useRouter = () => router
+                        export const useUser = () => ({isLoaded: true, user: {id: 'test'}})
+                        export default 'a'
+                    `,
                 }))
             },
         },
@@ -71,7 +84,12 @@ const styles = execFileSync(
     ['-i', 'app/globals.css'],
     { encoding: 'utf8' }
 )
-const browser = await chromium.launch({ channel: 'chrome' })
+// Set BROWSER_PATH to test in another Chromium browser.
+const browser = await chromium.launch(
+    process.env.BROWSER_PATH
+        ? { executablePath: process.env.BROWSER_PATH }
+        : { channel: 'chrome' }
+)
 try {
     const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -211,6 +229,7 @@ try {
                       incomeAmount: 1000000,
                       remainingAmount: 1000000,
                       expensesAmount: 0,
+                      previous: { income: 800000, expenses: 0 },
                       categories: [{ id: 'f', name: 'Food', value: 129990 }],
                       days: [],
                   })
@@ -293,6 +312,12 @@ try {
         await page.addStyleTag({ content: styles })
         await page.addScriptTag({ content: bundle.outputFiles[0].text })
     }
+    async function pick(scope, label, option) {
+        await scope.getByRole('combobox', { name: label, exact: true }).click()
+        await page.getByRole('option', { name: option }).click()
+    }
+    const overflow = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     await render('/')
     await page.getByRole('alert').waitFor()
     assert.equal(await page.getByText('No activity in this period').count(), 0)
@@ -302,7 +327,7 @@ try {
     await page.getByText('Income less expenses').waitFor()
     console.log('Dashboard error and retry passed')
 
-    await page.getByText('Safe to spend').waitFor()
+    await page.getByRole('heading', { name: /Safe to spend/ }).waitFor()
     await page.getByText('Market').waitFor()
     assert.match(
         await page.getByRole('link', { name: /Food/ }).getAttribute('href'),
@@ -320,15 +345,11 @@ try {
     console.log('Recent activity, category drill-down and undo passed')
     await render('/transactions')
     await page.getByRole('checkbox', { name: 'Select row' }).first().click()
-    assert.equal(
-        await page.evaluate(
-            () => document.documentElement.scrollWidth - innerWidth
-        ),
-        0
-    )
+    assert.equal(await overflow(), 0)
     for (const type of ['CSV', 'JSON']) {
         const download = page.waitForEvent('download')
-        await page.getByText(`Export ${type}`).click()
+        await page.getByRole('button', { name: 'Export' }).click()
+        await page.getByRole('menuitem', { name: `Export ${type}` }).click()
         const file = await download
         assert.match(
             (await import('node:fs')).readFileSync(await file.path(), 'utf8'),
@@ -342,15 +363,21 @@ try {
         await page.locator('tr[data-state=selected]').innerText(),
         /Market/
     )
+    await page.getByText('1 selected').waitFor()
     await page.getByRole('searchbox').fill('New')
+    await page.getByText('1 selected').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('tr[data-state=selected]').count(), 0)
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'New')
     console.log('Selection remains on its original ID and resets on search')
 
-    await page.getByText("Copy last month's income").click()
+    const copyIncome = page.getByRole('button', {
+        name: "Copy last month's income",
+    })
+    await copyIncome.click()
     await page.getByRole('button', { name: 'Copy 1 transaction' }).click()
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.deepEqual(posted, { ids: ['b'], month: '2028-02' })
-    await page.getByText("Copy last month's income").click()
+    await copyIncome.click()
     await page.getByText('All copied', { exact: false }).waitFor()
     assert.equal(
         await page
@@ -370,17 +397,11 @@ try {
             'Date,Payee,Amount,Category\n2028-01-31,Market,-129.99,Food\n2028-01-31,Tea,-15,Food\n2028-01-31,Tea,-15,Food\n2028-01-32,Bad,-50,Food\n'
         ),
     })
-    await page
-        .getByRole('combobox', { name: 'Account', exact: true })
-        .selectOption('a')
+    await pick(page, 'Account', 'Cash')
     await page.getByText('1 to import · 3 skipped').waitFor()
+    await page.getByRole('checkbox').nth(1).waitFor()
     assert.equal(await page.getByRole('checkbox').count(), 2)
-    assert.equal(
-        await page.evaluate(
-            () => document.documentElement.scrollWidth - innerWidth
-        ),
-        0
-    )
+    assert.equal(await overflow(), 0)
     const submit = page.getByRole('button', { name: 'Import transactions' })
     await submit.click()
     await page.getByText('Check your category').first().waitFor()
@@ -391,13 +412,38 @@ try {
     failImport = false
     await submit.click()
     await page.getByText('All transactions').waitFor()
+
+    // Filters live in the address, so a reload or Back brings them again.
+    await page.getByRole('radio', { name: 'Expenses' }).click()
+    await page.getByRole('button', { name: 'Filters' }).click()
+    await page.getByLabel('At least').fill('12.5')
+    await page.getByRole('button', { name: 'Food' }).click()
+    await page.keyboard.press('Escape')
+    await render(new URL(page.url()).pathname + new URL(page.url()).search)
+    await page.getByRole('button', { name: 'Filters 2' }).waitFor()
+    const { searchParams } = new URL(page.url())
+    assert.equal(searchParams.get('kind'), 'expense')
+    assert.equal(searchParams.get('min'), '12500')
+    await page.getByRole('button', { name: 'Remove filter: Food' }).click()
+    assert.equal(new URL(page.url()).searchParams.get('categories'), null)
+    await page.getByRole('button', { name: 'Save view' }).click()
+    await page.getByLabel('Name').fill('Small')
+    await page.getByRole('dialog').getByText('Save view').click()
+    await page.getByRole('button', { name: 'Clear all' }).click()
+    await page.getByRole('button', { name: 'Small', exact: true }).click()
+    assert.equal(new URL(page.url()).searchParams.get('min'), '12500')
+    console.log('Filters and saved views passed')
     console.log(
         'CSV upload, duplicates, validation, failed save and retry passed'
     )
     await render('/planning')
     await page.getByText(/82% used/).waitFor()
     await page.getByText(/On pace to exceed/).waitFor()
-    await page.getByLabel('Limit ₹').fill('600.05')
+    await page
+        .getByRole('button', { name: 'Actions for All spending limit' })
+        .click()
+    await page.getByRole('menuitem', { name: 'Change limit' }).click()
+    await page.getByLabel('Monthly limit').fill('600.05')
     const savePlan = async (name) => {
         const [response] = await Promise.all([
             page.waitForResponse(
@@ -409,9 +455,11 @@ try {
         ])
         return response.request().postDataJSON()
     }
-    assert.equal((await savePlan('Update limit')).amount, 600050)
-    await page.getByLabel('Confirm amount for Music').fill('12.75')
-    posted = await savePlan('Record')
+    assert.equal((await savePlan('Save limit')).amount, 600050)
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Record', exact: true }).click()
+    await page.getByLabel('Amount for Music').fill('12.75')
+    posted = await savePlan('Mark paid')
     assert.deepEqual(posted, {
         action: 'post',
         amount: 12750,
@@ -420,12 +468,7 @@ try {
     })
     for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 680 })
-        assert.equal(
-            await page.evaluate(
-                () => document.documentElement.scrollWidth - innerWidth
-            ),
-            0
-        )
+        assert.equal(await overflow(), 0)
         await page.getByText('New schedule', { exact: true }).click()
         const modal = page.getByRole('dialog')
         await modal.waitFor()
@@ -434,13 +477,11 @@ try {
             0
         )
         await modal.getByLabel('Name', { exact: true }).fill('Gym')
-        await modal
-            .getByRole('combobox', { name: 'Type' })
-            .selectOption('subscription')
-        await modal.getByLabel('Amount ₹').fill('599.95')
-        await modal.locator('[name=account]').selectOption('a')
-        await modal.locator('[name=category]').selectOption('f')
-        await modal.getByText('Save schedule').click()
+        await modal.getByRole('radio', { name: 'Subscription' }).click()
+        await modal.getByLabel('Amount').fill('599.95')
+        await pick(modal, 'Account', 'Cash')
+        await pick(modal, 'Category', 'Food')
+        await modal.getByRole('button', { name: 'Save schedule' }).click()
         await modal.waitFor({ state: 'hidden' })
         assert.equal(posted.amount, -599950)
         assert.equal(posted.subscription, true)
@@ -454,20 +495,15 @@ try {
         await page.locator('a[title]').first().getAttribute('href'),
         /from=2028-02-01/
     )
-    await page.getByLabel('Trend length').selectOption('12')
+    await page.getByRole('radio', { name: '1 year' }).click()
+    await page.getByRole('link', { name: /^March 2027/ }).waitFor()
     for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 780 })
-        assert.equal(
-            await page.evaluate(
-                () => document.documentElement.scrollWidth - innerWidth
-            ),
-            0
-        )
+        assert.equal(await overflow(), 0)
     }
-    await page
-        .getByRole('combobox', { name: 'Report', exact: true })
-        .selectOption('annual')
-    await page.getByText('Year by month').waitFor()
+    await page.getByRole('radio', { name: 'Year', exact: true }).click()
+    await page.getByText('Month by month').waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('span'), 'year')
     console.log('Monthly comparison, heatmap link and annual report passed')
     await page.setViewportSize({ width: 360, height: 720 })
     await render('/accounts')
@@ -475,32 +511,40 @@ try {
     await page.getByText('Combined balance', { exact: false }).waitFor()
     await page.getByText('Transfer', { exact: true }).click()
     const panel = page.getByRole('dialog')
-    await panel.locator('[name=from]').selectOption('a')
-    await panel.locator('[name=to]').selectOption('b')
-    await panel.locator('[name=amount]').fill('23.50')
+    await pick(panel, 'From', /Cash/)
+    await pick(panel, 'To', /Bank/)
+    await panel.getByLabel('Amount').fill('23.50')
     await panel.getByRole('button', { name: 'Transfer money' }).click()
     await panel.waitFor({ state: 'hidden' })
     assert.equal(posted.amount, 23500)
     assert.equal(posted.to, 'b')
     console.log('Transfer posted')
     await page.getByRole('button', { name: 'Settle', exact: true }).click()
-    await panel.locator('[name=account]').selectOption('b')
+    await pick(panel, 'Account', /Bank/)
     await panel.getByRole('button', { name: 'Mark as settled' }).click()
     await panel.waitFor({ state: 'hidden' })
     assert.equal(posted.id, 'owed')
+    await page.getByRole('button', { name: 'Adjust balance' }).click()
+    await pick(panel, 'Account', /Cash/)
+    await panel.getByLabel('Balance it should show').fill('35')
+    await panel.getByText('Takes off ₹5.00.').waitFor()
+    await panel.getByRole('button', { name: 'Adjust balance' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(posted.amount, -5000)
     records[0].date = '2024-01-01'
     await render('/transactions')
     await page.getByRole('button', { name: 'Row actions' }).first().click()
     await page.getByText('Record refund').click()
-    await panel.locator('[name=amount]').fill('3.25')
+    await panel.getByLabel('Amount').fill('3.25')
     await panel.getByRole('button', { name: 'Record refund' }).click()
     await panel.waitFor({ state: 'hidden' })
     assert.equal(posted.amount, 3250)
     assert.equal(posted.original, 'b')
     console.log('Transfer, settlement and partial refund passed')
     await render('/rules')
-    await page.locator('[name=pattern]').fill('Market')
-    await page.locator('[name=category]').selectOption('f')
+    await page.getByRole('button', { name: 'Add rule' }).click()
+    await page.getByLabel('When the merchant').fill('Market')
+    await pick(page, 'Use the category', /Food/)
     const ruleSaved = page.waitForResponse(
         (r) => r.url().endsWith('/rules') && r.request().method() === 'POST'
     )
@@ -521,7 +565,7 @@ try {
         mimeType: 'image/png',
         buffer: receipt,
     })
-    await panel.getByText('Preview entries').click()
+    await panel.getByText('Read receipt').click()
     await panel.getByLabel('Payee').fill('Edited receipt')
     await panel.getByText('Save 1 entry').click()
     await panel.waitFor({ state: 'hidden' })
@@ -555,8 +599,8 @@ try {
     await page.context().setOffline(false)
     await render('/')
     await page.getByText('Review drafts (1)').click()
-    await panel.getByRole('combobox', { name: 'Account' }).selectOption('a')
-    await panel.getByRole('combobox', { name: 'Category' }).selectOption('f')
+    await pick(panel, 'Account', 'Cash')
+    await pick(panel, 'Category', /Food/)
     await panel.getByText('Save 1 entry').click()
     await panel.getByText('Retry this draft').waitFor()
     const firstId = posted.rows[0].id

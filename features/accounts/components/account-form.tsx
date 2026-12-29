@@ -1,14 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type { z } from 'zod'
 
-import { Checkbox } from '@/components/ui/checkbox'
+import { Field } from '@/components/field'
+import { MoneyInput } from '@/components/money-input'
+import { Picker } from '@/components/picker'
+import { SwitchRow } from '@/components/switch-row'
 import { Button } from '@/components/ui/button'
 import {
     Form,
     FormControl,
-    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -47,6 +50,9 @@ export const AccountForm = ({
         resolver: zodResolver(formSchema),
         defaultValues,
     })
+    const [opening, setOpening] = useState(
+        defaultValues?.opening ? String(defaultValues.opening / 1000) : ''
+    )
 
     const handleSubmit = (values: FormValues) => {
         onSubmit(values)
@@ -83,71 +89,78 @@ export const AccountForm = ({
                     )}
                 />
 
-                <label className="block text-sm">
-                    Account type
-                    <select
-                        className="mt-1 w-full rounded-md border bg-background p-2"
-                        {...form.register('type')}
-                    >
-                        {accountTypes.map((t) => (
-                            <option key={t}>{t}</option>
-                        ))}
-                    </select>
-                </label>
-                <label htmlFor="opening-balance" className="block text-sm">
-                    Opening balance ₹
-                    <Input
-                        id="opening-balance"
-                        type="number"
-                        step=".001"
-                        min="-2147483.647"
-                        max="2147483.647"
-                        defaultValue={(defaultValues?.opening || 0) / 1000}
-                        onChange={(e) =>
-                            form.setValue(
-                                'opening',
-                                convertAmountToMilliunits(
-                                    Number(e.target.value)
-                                )
-                            )
-                        }
-                    />
-                    <span className="text-xs text-muted-foreground">
-                        Before the first transaction. Enter debt as a negative
-                        amount.
-                    </span>
-                </label>
-                {id && (
-                    <label className="flex gap-2 text-sm">
-                        <input type="checkbox" {...form.register('archived')} />
-                        Archive · hide from new entries. History and existing
-                        schedules stay active.
-                    </label>
-                )}
                 <FormField
-                    name="excludeFromHome"
+                    name="type"
                     control={form.control}
                     render={({ field }) => (
-                        <FormItem className="flex items-start gap-3 space-y-0">
-                            <FormControl>
-                                <Checkbox
-                                    className="mt-1"
+                        <Field label="Account type">
+                            {(fieldId) => (
+                                <Picker
+                                    id={fieldId}
                                     disabled={disabled}
-                                    checked={field.value ?? false}
-                                    onCheckedChange={field.onChange}
+                                    value={field.value ?? 'Bank'}
+                                    onChange={field.onChange}
+                                    options={accountTypes.map((type) => ({
+                                        value: type,
+                                        label: type,
+                                    }))}
                                 />
-                            </FormControl>
-                            <div className="space-y-1">
-                                <FormLabel>Exclude from homepage</FormLabel>
-                                <FormDescription>
-                                    Hide this account from homepage totals,
-                                    charts and filters. Its transactions stay
-                                    available in Transactions.
-                                </FormDescription>
-                            </div>
-                        </FormItem>
+                            )}
+                        </Field>
                     )}
                 />
+                <Field
+                    label="Opening balance"
+                    hint="What it held before your first entry here. For a card or loan, enter what you owe with a minus."
+                >
+                    {(fieldId) => (
+                        <MoneyInput
+                            id={fieldId}
+                            allowNegative
+                            disabled={disabled}
+                            value={opening}
+                            onChange={(value) => {
+                                setOpening(value)
+                                form.setValue(
+                                    'opening',
+                                    convertAmountToMilliunits(
+                                        Number(value) || 0
+                                    )
+                                )
+                            }}
+                        />
+                    )}
+                </Field>
+                <div className="divide-y rounded-md border">
+                    <FormField
+                        name="excludeFromHome"
+                        control={form.control}
+                        render={({ field }) => (
+                            <SwitchRow
+                                label="Hide from Overview"
+                                hint="Leaves it out of Overview totals and charts. Reports still count it."
+                                disabled={disabled}
+                                checked={field.value ?? false}
+                                onChange={field.onChange}
+                            />
+                        )}
+                    />
+                    {id && (
+                        <FormField
+                            name="archived"
+                            control={form.control}
+                            render={({ field }) => (
+                                <SwitchRow
+                                    label="Archive"
+                                    hint="Hides it when you add entries. Its history and recurring payments carry on."
+                                    disabled={disabled}
+                                    checked={field.value ?? false}
+                                    onChange={field.onChange}
+                                />
+                            )}
+                        />
+                    )}
+                </div>
 
                 <Button className="w-full" disabled={disabled}>
                     {id ? 'Save changes' : 'Create account'}

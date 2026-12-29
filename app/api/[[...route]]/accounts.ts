@@ -4,7 +4,7 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { today } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
 import { db } from '@/db/drizzle'
 import { accounts, insertAccountSchema } from '@/db/schema'
 

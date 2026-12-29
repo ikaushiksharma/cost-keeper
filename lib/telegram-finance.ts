@@ -17,7 +17,7 @@ import {
 } from './answers'
 import { prepare, postEntries } from './capture'
 import { drafts, type Draft } from './automation'
-import { today } from './transaction-day'
+import { today } from './days'
 
 const commands: Record<string, Question> = {
     '/today': { metric: 'summary', period: 'today' },

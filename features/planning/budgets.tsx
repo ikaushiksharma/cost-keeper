@@ -1,235 +1,290 @@
-import { toast } from 'sonner'
+'use client'
+
+import { addMonths, format, parseISO } from 'date-fns'
+import { MoreHorizontal, PiggyBank, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { format, subMonths, parseISO } from 'date-fns'
+import { toast } from 'sonner'
+
+import { CategoryIcon } from '@/components/category-icon'
+import { EmptyState } from '@/components/empty-state'
 import { ListCard } from '@/components/list-card'
-import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/load-error'
+import { Meter } from '@/components/meter'
+import { MonthPicker } from '@/components/month-picker'
+import { Button } from '@/components/ui/button'
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useGetCategories } from '@/features/categories/api/use-get-categories'
 import { monthEnd } from '@/lib/planning'
-import { convertAmountToMilliunits } from '@/lib/utils'
-import { type Plan, field, money, usePlan, useSave } from './plan'
+import { cn, money } from '@/lib/utils'
+import { BudgetDialog, spentOn } from './budget-dialog'
+import { type Plan, usePlan, useSavePlan } from './use-plan'
 
-function spent(p: Plan, category: string) {
-    return category ? p.plan.byCategory[category] || 0 : p.plan.spent
-}
+type Limit = Plan['limits'][number]
 
-export function Budgets({ current }: { current: Plan }) {
-    const [selected, pick] = useState('')
-    const month = selected || current.month
-    const [category, set] = useState('')
-    const [roll, toggle] = useState(false)
-    const save = useSave()
+export function Budgets({
+    current,
+    className,
+}: {
+    current: Plan
+    className?: string
+}) {
+    const [month, setMonth] = useState(current.month)
+    // null picks a new category, undefined keeps the dialog closed.
+    const [editing, setEditing] = useState<Limit | null>()
     const categories = useGetCategories()
-    const other = usePlan({ month }, month !== current.month)
-    const data = month === current.month ? current : other.data
-    const previous = usePlan(
-        { month: format(subMonths(parseISO(`${month}-01`), 1), 'yyyy-MM') },
-        month > '2000-01'
-    )
-    if (!data && (other.isError || other.isPaused))
-        return <LoadError label="budgets" query={other} />
-    const limit = data?.limits.find((l) => l.categoryId === (category || null))
-    const suggestion = previous.data ? spent(previous.data, category) : 0
-    const elapsed =
-        month < current.month
-            ? 100
-            : month > current.month
-              ? 0
-              : Math.round(
-                    (100 * Number(current.now.slice(-2))) /
-                        Number(monthEnd(month).slice(-2))
-                )
-    return (
-        <ListCard
-            title="Monthly budgets"
-            actions={
-                <input
-                    type="month"
-                    aria-label="Budget month"
-                    className={field}
-                    min="2000-01"
-                    max="2099-12"
-                    value={month}
-                    onChange={(e) => {
-                        if (e.target.validity.valid && e.target.value)
-                            pick(e.target.value)
-                    }}
-                />
+    const save = useSavePlan()
+    const isCurrent = month === current.month
+    const other = usePlan({ month }, !isCurrent)
+    const data = isCurrent ? current : other.data
+
+    const day = Number(current.now.slice(-2))
+    const elapsed = isCurrent
+        ? day / Number(monthEnd(month).slice(-2))
+        : undefined
+    const previous = format(addMonths(parseISO(`${month}-01`), -1), 'MMMM')
+
+    const copy = (roll: boolean) =>
+        save.mutate(
+            { action: 'copy', month, roll },
+            {
+                onSuccess: () =>
+                    toast.success(`Copied ${previous}’s limits.`, {
+                        description: 'Limits already set here were kept.',
+                    }),
             }
-        >
-            {data ? (
-                <div className="space-y-4 text-sm">
-                    <form
-                        className="grid grid-cols-2 gap-2"
-                        onSubmit={(e) => {
-                            e.preventDefault()
-                            save.mutate({
-                                action: 'budget',
-                                month,
-                                categoryId: category || null,
-                                amount: convertAmountToMilliunits(
-                                    Number(
-                                        new FormData(e.currentTarget).get(
-                                            'amount'
-                                        )
-                                    )
-                                ),
-                            })
-                        }}
-                    >
-                        <label className="min-w-0">
-                            Scope
-                            <select
-                                className={field}
-                                value={category}
-                                onChange={(e) => set(e.target.value)}
-                            >
-                                <option value="">All spending</option>
-                                {categories.data?.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.icon} {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label className="min-w-0">
-                            Limit ₹
-                            <input
-                                key={[category, month, limit?.amount].join('/')}
-                                name="amount"
-                                required
-                                className={field}
-                                min=".01"
-                                max="2147483.64"
-                                type="number"
-                                step=".01"
-                                defaultValue={limit ? limit.amount / 1000 : ''}
-                            />
-                        </label>
-                        {suggestion > 0 && (
-                            <button
-                                type="button"
-                                className="col-span-2 text-left text-xs text-muted-foreground underline"
-                                onClick={(e) => {
-                                    const input =
-                                        e.currentTarget.form?.elements.namedItem(
-                                            'amount'
-                                        ) as HTMLInputElement
-                                    input.value = String(
-                                        Math.ceil(suggestion / 1000)
-                                    )
-                                }}
-                            >
-                                Use previous month’s spending ·{' '}
-                                {money(suggestion)} rounded up
-                            </button>
-                        )}
-                        <Button
-                            size="sm"
-                            className="col-span-2"
-                            disabled={save.isPending}
-                        >
-                            {limit ? 'Update limit' : 'Set limit'}
-                        </Button>
-                    </form>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={save.isPending || month === '2000-01'}
-                            onClick={() =>
-                                save.mutate(
-                                    { action: 'copy', month, roll },
-                                    {
-                                        onSuccess: () => {
-                                            toast.success(
-                                                'Copied missing limits. Existing budgets kept.'
-                                            )
-                                        },
-                                    }
-                                )
-                            }
-                        >
-                            Copy previous month
-                        </Button>
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                checked={roll}
-                                onChange={(e) => toggle(e.target.checked)}
-                            />
-                            Roll unused funds into copied limits
-                        </label>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                        {elapsed}% of month elapsed · Spending excludes goals.
-                        Overall and category limits are independent.
-                    </p>
-                    {data.limits.map((l) => {
-                        const name =
-                            categories.data?.find((c) => c.id === l.categoryId)
-                                ?.name ||
-                            (!l.categoryId ? 'All spending' : 'Category')
-                        const used = spent(data, l.categoryId || '')
-                        const percent = Math.floor((100 * used) / l.amount)
-                        return (
-                            <div key={l.id} className="space-y-1 border-t pt-3">
-                                <div className="flex flex-wrap justify-between gap-2">
-                                    <button
-                                        type="button"
-                                        className="font-medium underline [overflow-wrap:anywhere]"
-                                        onClick={() => set(l.categoryId || '')}
-                                    >
-                                        {name}
-                                    </button>
-                                    <span>
-                                        {money(used)} / {money(l.amount)}
-                                    </span>
-                                </div>
-                                <progress
-                                    aria-label={name}
-                                    className={`w-full h-2 ${percent >= 100 ? 'accent-red-500' : percent >= 80 ? 'accent-amber-500' : 'accent-emerald-500'}`}
-                                    max={100}
-                                    value={Math.min(100, percent)}
-                                />
-                                <div className="flex flex-wrap justify-between gap-2 text-xs">
-                                    <span
-                                        className={
-                                            percent >= 100 ? 'text-expense' : ''
-                                        }
-                                    >
-                                        {percent}% used ·{' '}
-                                        {used > l.amount
-                                            ? `${money(used - l.amount)} over budget`
-                                            : used === l.amount
-                                              ? 'Limit reached'
-                                              : percent >= 80
-                                                ? 'Near limit'
-                                                : `${money(l.amount - used)} left`}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        disabled={save.isPending}
-                                        onClick={() => {
-                                            if (confirm('Remove this limit?'))
-                                                save.mutate({
-                                                    action: 'budget',
-                                                    month,
-                                                    categoryId: l.categoryId,
-                                                    amount: null,
-                                                })
-                                        }}
-                                    >
-                                        Remove limit
-                                    </button>
-                                </div>
-                            </div>
-                        )
-                    })}
-                </div>
-            ) : (
-                'Loading…'
+        )
+    const remove = ({ categoryId, amount }: Limit, name: string) => {
+        const change = { action: 'budget' as const, month, categoryId }
+        save.mutate(
+            { ...change, amount: null },
+            {
+                onSuccess: () =>
+                    toast.success(`${name} limit removed.`, {
+                        action: {
+                            label: 'Undo',
+                            onClick: () => save.mutate({ ...change, amount }),
+                        },
+                    }),
+            }
+        )
+    }
+
+    const rows = data?.limits
+        .map((limit) => {
+            const category = categories.data?.find(
+                (c) => c.id === limit.categoryId
+            )
+            const used = spentOn(data, limit.categoryId)
+            return {
+                limit,
+                category,
+                used,
+                ratio: used / limit.amount,
+                name: limit.categoryId
+                    ? (category?.name ?? 'Category')
+                    : 'All spending',
+            }
+        })
+        .sort(
+            (a, b) =>
+                Number(!!a.limit.categoryId) - Number(!!b.limit.categoryId) ||
+                b.ratio - a.ratio
+        )
+
+    return (
+        <>
+            {data && editing !== undefined && (
+                <BudgetDialog
+                    data={data}
+                    month={month}
+                    limit={editing}
+                    onClose={() => setEditing(undefined)}
+                />
             )}
-        </ListCard>
+            <ListCard
+                title="Budgets"
+                className={className}
+                actions={
+                    <>
+                        <MonthPicker
+                            label="Budget month"
+                            value={month}
+                            onChange={setMonth}
+                        />
+                        {!!rows?.length && (
+                            <div className="flex gap-2">
+                                <Button
+                                    size="sm"
+                                    className="flex-1"
+                                    onClick={() => setEditing(null)}
+                                >
+                                    <Plus className="size-4" /> Set limit
+                                </Button>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="w-9 px-0"
+                                            aria-label="More budget actions"
+                                        >
+                                            <MoreHorizontal className="size-4" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                            onSelect={() => copy(false)}
+                                        >
+                                            Copy {previous}’s limits
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onSelect={() => copy(true)}
+                                        >
+                                            Copy and add what was left
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </div>
+                        )}
+                    </>
+                }
+            >
+                {!rows ? (
+                    other.isError || other.isPaused ? (
+                        <LoadError label="budgets" query={other} />
+                    ) : (
+                        <Skeleton className="h-40" />
+                    )
+                ) : !rows.length ? (
+                    <EmptyState
+                        icon={PiggyBank}
+                        title={`No limits for ${format(parseISO(`${month}-01`), 'MMMM')}`}
+                        description="Set one for all spending or a single category, and see if you’re on pace."
+                        action={
+                            <div className="flex flex-wrap justify-center gap-2">
+                                <Button
+                                    size="sm"
+                                    onClick={() => setEditing(null)}
+                                >
+                                    <Plus className="size-4" /> Set limit
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={save.isPending}
+                                    onClick={() => copy(false)}
+                                >
+                                    Copy {previous}’s limits
+                                </Button>
+                            </div>
+                        }
+                    />
+                ) : (
+                    <ul className="divide-y">
+                        {rows.map(({ limit, category, used, ratio, name }) => {
+                            const over = used > limit.amount
+                            const fast =
+                                !over && !!elapsed && ratio > elapsed + 0.03
+                            return (
+                                <li
+                                    key={limit.id}
+                                    className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
+                                >
+                                    <CategoryIcon
+                                        {...category}
+                                        name={name}
+                                        icon={category?.icon || undefined}
+                                    />
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                                            <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                                                {name}
+                                            </span>
+                                            <span className="font-mono text-sm tabular-nums">
+                                                {money(used)}{' '}
+                                                <span className="text-muted-foreground">
+                                                    of {money(limit.amount)}
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <Meter
+                                            label={`${name} budget used`}
+                                            ratio={ratio}
+                                            pace={elapsed}
+                                            fill={
+                                                over
+                                                    ? 'bg-expense'
+                                                    : 'bg-foreground'
+                                            }
+                                        />
+                                        <p
+                                            className={cn(
+                                                'flex justify-between gap-3 text-xs text-muted-foreground',
+                                                over && 'text-expense'
+                                            )}
+                                        >
+                                            <span>
+                                                {over
+                                                    ? `${money(used - limit.amount)} over`
+                                                    : `${money(limit.amount - used)} left`}
+                                                {fast &&
+                                                    ' · spending faster than planned'}
+                                            </span>
+                                            <span className="tabular-nums">
+                                                {Math.floor(ratio * 100)}% used
+                                            </span>
+                                        </p>
+                                    </div>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                variant="ghost"
+                                                className="size-8 shrink-0 p-0"
+                                                aria-label={`Actions for ${name} limit`}
+                                            >
+                                                <MoreHorizontal className="size-4" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                                onSelect={() =>
+                                                    setEditing(limit)
+                                                }
+                                            >
+                                                Change limit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                                onSelect={() =>
+                                                    remove(limit, name)
+                                                }
+                                            >
+                                                Remove limit
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                )}
+                {!!rows?.length && isCurrent && (
+                    <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span
+                            aria-hidden
+                            className="h-3 w-0.5 rounded-full bg-brand"
+                        />
+                        Where even spending would be today. Goals aren’t
+                        counted.
+                    </p>
+                )}
+            </ListCard>
+        </>
     )
 }

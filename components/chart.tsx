@@ -90,7 +90,7 @@ export const Chart = ({ data = [] }: { data?: Day[] }) => {
                                     Income
                                 </span>
                                 <span className="inline-flex items-center gap-1.5">
-                                    <span className="size-2 rounded-full bg-expense" />
+                                    <span className="size-2 rounded-full bg-foreground" />
                                     Expenses
                                 </span>
                             </div>
@@ -197,11 +197,10 @@ export const Chart = ({ data = [] }: { data?: Day[] }) => {
                                     )}
                                 />
                                 {series.map((key) => {
-                                    const color = flow
-                                        ? key === 'income'
+                                    const color =
+                                        key === 'income'
                                             ? 'hsl(var(--income))'
-                                            : 'hsl(var(--expense))'
-                                        : 'hsl(var(--brand))'
+                                            : 'hsl(var(--foreground))'
                                     const props = {
                                         dataKey: key,
                                         isAnimationActive: false,

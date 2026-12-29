@@ -12,6 +12,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
         <Sonner
             theme={theme as ToasterProps['theme']}
             className="toaster group"
+            // Below the header, so a message never covers the navigation.
+            offset={{ top: 76 }}
+            mobileOffset={{ top: 76 }}
             toastOptions={{
                 classNames: {
                     toast: 'group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg',

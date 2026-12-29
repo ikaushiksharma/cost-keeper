@@ -1,7 +1,9 @@
 import { flow, expense, netIncome, netExpense } from '@/lib/ledger'
 import { db } from '@/db/drizzle'
 import { accounts, categories, goals, transactions } from '@/db/schema'
-import { today, transactionDay as day } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
+import { transactionDay as day } from '@/lib/transaction-day'
+import { periodBefore } from '@/lib/reports'
 import { fillMissingDays } from '@/lib/utils'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
 import { zValidator } from '@hono/zod-validator'
@@ -36,14 +38,20 @@ const app = new Hono().get(
             : startOfMonth(parseISO(today()))
         const endDate = parseISO(to || today())
 
-        const summaryFilter = and(
-            eq(accounts.userId, auth.userId),
-            eq(accounts.excludeFromHome, false),
-            accountId ? eq(transactions.accountId, accountId) : undefined,
-            flow,
-            gte(day, format(startDate, 'yyyy-MM-dd')),
-            lte(day, format(endDate, 'yyyy-MM-dd'))
-        )
+        const period = {
+            from: format(startDate, 'yyyy-MM-dd'),
+            to: format(endDate, 'yyyy-MM-dd'),
+        }
+        const during = (range: typeof period) =>
+            and(
+                eq(accounts.userId, auth.userId),
+                eq(accounts.excludeFromHome, false),
+                accountId ? eq(transactions.accountId, accountId) : undefined,
+                flow,
+                gte(day, range.from),
+                lte(day, range.to)
+            )
+        const summaryFilter = during(period)
 
         // Check all dates so a mixed-use account stays selectable even in a
         // month when its only activity was a goal contribution.
@@ -75,6 +83,15 @@ const app = new Hono().get(
             .innerJoin(accounts, eq(transactions.accountId, accounts.id))
             .where(summaryFilter)
 
+        const previousTotals = db
+            .select({
+                income: netIncome.mapWith(Number),
+                expenses: netExpense.mapWith(Number),
+            })
+            .from(transactions)
+            .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+            .where(during(periodBefore(period.from, period.to)))
+
         const categoryTotals = db
             .select({
                 id: categories.id,
@@ -105,11 +122,13 @@ const app = new Hono().get(
 
         const [
             [currentPeriod],
+            [previousPeriod],
             goalAccounts,
             categoryTotalsResult,
             activeDays,
         ] = await Promise.all([
             periodTotals,
+            previousTotals,
             goalOnlyAccounts,
             categoryTotals,
             dailyTotals,
@@ -121,6 +140,10 @@ const app = new Hono().get(
                 remainingAmount: currentPeriod.remaining,
                 incomeAmount: currentPeriod.income,
                 expensesAmount: currentPeriod.expenses,
+                previous: {
+                    income: previousPeriod.income ?? 0,
+                    expenses: previousPeriod.expenses ?? 0,
+                },
                 categories: categoryTotalsResult,
                 days,
             },

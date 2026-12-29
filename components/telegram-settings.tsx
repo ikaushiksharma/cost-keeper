@@ -72,6 +72,21 @@ export function TelegramSettings() {
         'Message the bot whenever you spend or receive money.',
     ]
 
+    const commands = [
+        { command: '/today /week /month', does: 'What came in and went out' },
+        { command: '/budget /available', does: 'Limits and what’s left' },
+        { command: '/due /goals /recent', does: 'Bills, goals, last entries' },
+        { command: '/ask', does: 'Any question about your spending' },
+        {
+            command: '/digest daily',
+            does: 'Summary: daily, weekly, monthly, off',
+        },
+        {
+            command: '/reminders on',
+            does: 'Payment and budget warnings, or off',
+        },
+    ]
+
     const examples = [
         { message: 'Spent 450 on groceries', result: '₹450 expense' },
         { message: 'Chai at Tapri 60', result: '₹60 expense, payee Tapri' },
@@ -91,21 +106,6 @@ export function TelegramSettings() {
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-                <details className="rounded-md border p-3 text-sm">
-                    <summary className="cursor-pointer font-medium">
-                        Reports and reminders
-                    </summary>
-                    <p className="mt-3">
-                        In a linked private chat, send /today, /week, /month,
-                        /budget, /available, /due, /goals or /recent. Try /ask
-                        How much did I spend on food?
-                    </p>
-                    <p className="mt-2">
-                        Send /digest daily, /digest weekly or /digest monthly
-                        for summaries, and /reminders on for payments and budget
-                        warnings. Disable with /digest off and /reminders off.
-                    </p>
-                </details>
                 <ol className="space-y-3">
                     {steps.map((step, i) => (
                         <li key={step} className="flex gap-3 text-sm">
@@ -196,6 +196,27 @@ export function TelegramSettings() {
                             </li>
                         ))}
                     </ul>
+                </div>
+
+                <div className="space-y-2">
+                    <h3 className="text-sm font-medium">
+                        Reports and reminders
+                    </h3>
+                    <dl className="divide-y rounded-md border text-sm">
+                        {commands.map(({ command, does }) => (
+                            <div
+                                key={command}
+                                className="flex flex-col gap-0.5 px-3 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+                            >
+                                <dt className="font-mono text-[13px]">
+                                    {command}
+                                </dt>
+                                <dd className="text-muted-foreground sm:text-right">
+                                    {does}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
                 </div>
             </CardContent>
         </Card>

@@ -1,9 +1,7 @@
 'use client'
 
-import { MerchantRules } from '@/features/automation/rules'
+import { MerchantRules } from '@/features/automation/merchant-rules'
 import { LoadError } from '@/components/load-error'
-import { Clock } from 'lucide-react'
-import { useId } from 'react'
 
 import { QuickEntryDefaults } from '@/components/quick-entry-defaults'
 import { TelegramSettings } from '@/components/telegram-settings'
@@ -14,14 +12,12 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
+import { SwitchRow } from '@/components/switch-row'
 import { useGetSettings } from '@/features/settings/api/use-get-settings'
 import { useUpdateSettings } from '@/features/settings/api/use-update-settings'
 
 const PreferencesCard = () => {
-    const switchId = useId()
     const settingsQuery = useGetSettings()
     const updateMutation = useUpdateSettings()
 
@@ -39,24 +35,13 @@ const PreferencesCard = () => {
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <div className="flex items-start justify-between gap-4 rounded-md border p-4">
-                    <div className="flex gap-3">
-                        <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                        <div className="space-y-1">
-                            <Label htmlFor={switchId}>
-                                Record the time too
-                            </Label>
-                            <p className="text-sm text-muted-foreground">
-                                Show a time picker next to the date when adding
-                                or editing a transaction.
-                            </p>
-                        </div>
-                    </div>
-                    {settingsQuery.isLoading ? (
-                        <Skeleton className="h-6 w-11 rounded-full" />
-                    ) : (
-                        <Switch
-                            id={switchId}
+                {settingsQuery.isLoading ? (
+                    <Skeleton className="h-20" />
+                ) : (
+                    <div className="rounded-md border">
+                        <SwitchRow
+                            label="Record the time too"
+                            hint="Show a time picker next to the date when adding or editing a transaction."
                             checked={
                                 // Reflect the pending value right away instead of
                                 // snapping back until the refetch lands.
@@ -67,12 +52,12 @@ const PreferencesCard = () => {
                                     : !!settingsQuery.data?.dateTimeMode
                             }
                             disabled={updateMutation.isPending}
-                            onCheckedChange={(checked) =>
+                            onChange={(checked) =>
                                 updateMutation.mutate({ dateTimeMode: checked })
                             }
                         />
-                    )}
-                </div>
+                    </div>
+                )}
             </CardContent>
         </Card>
     )

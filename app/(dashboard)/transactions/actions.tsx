@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { Row } from '@/features/transactions/components/history'
-import { LedgerForm } from '@/features/accounts/components/ledger-tools'
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import type { Row } from '@/features/transactions/components/transaction-rows'
+import { LedgerSheet } from '@/features/accounts/components/ledger-sheet'
+import { Handshake, MoreHorizontal, Pencil, Trash2, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +30,7 @@ export const Actions = ({ id, row, locked, day }: ActionsProps) => {
         !['transfer', 'adjustment', 'goal-offset', 'reimbursement'].includes(
             row.source
         )
-    const [mode, set] = useState<'refund' | 'track'>()
+    const [mode, setMode] = useState<'refund' | 'track'>()
     const deleteMutation = useDeleteTransaction(id)
     const { onOpen } = useOpenTransaction()
 
@@ -52,12 +52,12 @@ export const Actions = ({ id, row, locked, day }: ActionsProps) => {
         <>
             <ConfirmDialog />
             {mode && (
-                <LedgerForm
-                    original={id}
-                    max={remaining}
-                    mode={mode}
-                    earliest={day}
-                    close={() => set(undefined)}
+                <LedgerSheet
+                    task={{
+                        type: mode,
+                        purchase: { id, remaining, day: day ?? '' },
+                    }}
+                    onClose={() => setMode(undefined)}
                 />
             )}
             <DropdownMenu>
@@ -74,10 +74,14 @@ export const Actions = ({ id, row, locked, day }: ActionsProps) => {
                 <DropdownMenuContent align="end">
                     {eligible && (
                         <>
-                            <DropdownMenuItem onSelect={() => set('refund')}>
+                            <DropdownMenuItem
+                                onSelect={() => setMode('refund')}
+                            >
+                                <Undo2 className="size-4 mr-2" />
                                 Record refund
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => set('track')}>
+                            <DropdownMenuItem onSelect={() => setMode('track')}>
+                                <Handshake className="size-4 mr-2" />
                                 Track reimbursement
                             </DropdownMenuItem>
                         </>

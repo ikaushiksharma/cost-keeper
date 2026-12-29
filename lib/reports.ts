@@ -1,9 +1,13 @@
 import {
-    format,
-    parseISO,
-    endOfMonth,
-    subMonths,
+    differenceInCalendarDays,
+    differenceInCalendarMonths,
     eachDayOfInterval,
+    endOfMonth,
+    format,
+    isLastDayOfMonth,
+    parseISO,
+    subDays,
+    subMonths,
 } from 'date-fns'
 
 export type ReportEntry = {
@@ -43,6 +47,24 @@ export function ranges(month: string, today: string, annual: boolean) {
         to: current ? lastYear : iso(endOfMonth(parseISO(lastYear))),
     }
     return { selected, before, yearAgo }
+}
+
+// The stretch just before a period: the same days of the month before when it
+// starts on the 1st, otherwise as many days as it has itself.
+export function periodBefore(from: string, to: string) {
+    const start = parseISO(from)
+    const end = parseISO(to)
+    if (start.getDate() !== 1) {
+        const days = differenceInCalendarDays(end, start) + 1
+        return { from: iso(subDays(start, days)), to: iso(subDays(end, days)) }
+    }
+    const months = differenceInCalendarMonths(end, start) + 1
+    const before = subMonths(end, months)
+    return {
+        from: iso(subMonths(start, months)),
+        // A whole month compares with a whole month, 28 days or 31.
+        to: iso(isLastDayOfMonth(end) ? endOfMonth(before) : before),
+    }
 }
 
 export function summarize(
@@ -141,4 +163,23 @@ export function report(
         month,
         today,
     }
+}
+
+// Splits spending days into four equal groups, 0 to 3. One rent payment would
+// flatten a scale based on the highest day.
+export function spendingSteps(amounts: number[]) {
+    const sorted = amounts.filter((n) => n > 0).sort((a, b) => a - b)
+    const cuts = [0.25, 0.5, 0.75].map(
+        (share) => sorted[Math.ceil(sorted.length * share) - 1]
+    )
+    return (amount: number) => cuts.filter((cut) => amount > cut).length
+}
+
+// Axis marks from zero to at least `high`, at 1, 2 or 5 times a power of ten.
+export function niceScale(high: number) {
+    const rough = Math.max(high, 1000) / 4
+    const power = 10 ** Math.floor(Math.log10(rough))
+    const step = ([1, 2, 5, 10].find((n) => n * power >= rough) ?? 10) * power
+    const count = Math.ceil(Math.max(high, 1000) / step)
+    return Array.from({ length: count + 1 }, (_, i) => i * step)
 }

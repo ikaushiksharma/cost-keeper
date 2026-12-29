@@ -1,8 +1,8 @@
 'use client'
-import { LedgerTools } from '@/features/accounts/components/ledger-tools'
+import { BalanceCard } from '@/features/accounts/components/balance-card'
+import { Reimbursements } from '@/features/accounts/components/reimbursements'
 import { LoadError } from '@/components/load-error'
-import { Plus, Shapes, WalletCards } from 'lucide-react'
-import Link from 'next/link'
+import { Plus, WalletCards } from 'lucide-react'
 
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
@@ -33,26 +33,17 @@ const AccountsPage = () => {
 
     return (
         <div className="space-y-4">
-            <LedgerTools />
+            <div className="grid gap-4 lg:grid-cols-2">
+                <BalanceCard accounts={accounts} />
+                <Reimbursements />
+            </div>
             <ListCard
                 title="Your accounts"
                 count={accounts.length}
                 actions={
-                    <>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            asChild
-                            className="lg:hidden"
-                        >
-                            <Link href="/categories">
-                                <Shapes className="size-4" /> Categories
-                            </Link>
-                        </Button>
-                        <Button size="sm" onClick={newAccount.onOpen}>
-                            <Plus className="size-4" /> New account
-                        </Button>
-                    </>
+                    <Button size="sm" onClick={newAccount.onOpen}>
+                        <Plus className="size-4" /> New account
+                    </Button>
                 }
             >
                 {(accountsQuery.isError || accountsQuery.isPaused) && (

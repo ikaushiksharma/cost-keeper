@@ -20,13 +20,16 @@ export function formatCurrency(value: number) {
     }).format(value)
 }
 
-export function calculatePercentageChange(current: number, previous: number) {
-    if (previous === 0) {
-        return previous === current ? 0 : 100
-    }
+// Amounts are stored in milliunits (₹1 = 1000).
+export const money = (milliunits: number) => formatCurrency(milliunits / 1000)
 
-    return ((current - previous) / previous) * 100
-}
+export const compactMoney = (milliunits: number) =>
+    Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        notation: 'compact',
+        maximumFractionDigits: 1,
+    }).format(milliunits / 1000)
 
 export function fillMissingDays(
     activeDays: {
@@ -56,20 +59,14 @@ export function formatDateRange(period?: Period) {
     const defaultFrom = startOfMonth(defaultTo)
 
     if (!period?.from) {
-        return `${format(defaultFrom, 'LLL dd')} - ${format(
-            defaultTo,
-            'LLL dd, y'
-        )}`
+        return `${format(defaultFrom, 'd MMM')} - ${format(defaultTo, 'd MMM yyyy')}`
     }
 
     if (period?.to) {
-        return `${format(period.from, 'LLL dd')} - ${format(
-            period.to,
-            'LLL dd, y'
-        )}`
+        return `${format(period.from, 'd MMM')} - ${format(period.to, 'd MMM yyyy')}`
     }
 
-    return format(period.from, 'LLL dd, y')
+    return format(period.from, 'd MMM yyyy')
 }
 
 export function formatPercentage(

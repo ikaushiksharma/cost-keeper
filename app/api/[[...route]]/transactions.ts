@@ -31,7 +31,8 @@ import {
 } from '@/db/schema'
 import { prepare, postEntries } from '@/lib/capture'
 import { ownsRows } from '@/lib/ownership'
-import { today, transactionDay } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
+import { transactionDay } from '@/lib/transaction-day'
 
 const DEFAULT_PAGE_SIZE = 20
 

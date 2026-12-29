@@ -2,7 +2,10 @@ import { type FormEvent, useEffect, useId, useState } from 'react'
 
 import { DatePicker } from '@/components/date-picker'
 import { DateTimePicker } from '@/components/date-time-picker'
+import { Field, FormError } from '@/components/field'
 import { MoneyInput } from '@/components/money-input'
+import { Picker } from '@/components/picker'
+import { Segmented } from '@/components/segmented'
 import { Select as CreatableSelect } from '@/components/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +33,27 @@ const TITLE = {
     allowance: 'Log spending',
 } as const
 
+const DIRECTIONS = {
+    save: [
+        { value: 'in', label: 'Add' },
+        { value: 'out', label: 'Withdraw' },
+    ],
+    payoff: [
+        { value: 'in', label: 'Payment' },
+        { value: 'out', label: 'Reversal' },
+    ],
+    allowance: [
+        { value: 'in', label: 'Spending' },
+        { value: 'out', label: 'Reversal' },
+    ],
+}
+
+const REVERSED = {
+    save: 'Withdraw money',
+    payoff: 'Reverse a payment',
+    allowance: 'Reverse spending',
+} as const
+
 export const ContributionSheet = () => {
     const { isOpen, goalId, onClose } = useContributionSheet()
     const goal = useGetGoal(goalId).data
@@ -39,8 +63,8 @@ export const ContributionSheet = () => {
     const mutation = useCreateContribution(goalId)
     const ids = { amount: useId(), payee: useId(), notes: useId() }
 
-    const [reverse, flip] = useState(false)
-    const [destination, link] = useState('')
+    const [reverse, setReverse] = useState(false)
+    const [destination, setDestination] = useState('')
     const [amount, setAmount] = useState('')
     const [date, setDate] = useState<Date | undefined>(new Date())
     const [payee, setPayee] = useState('')
@@ -51,8 +75,8 @@ export const ContributionSheet = () => {
     // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the sheet opens for a goal.
     useEffect(() => {
         if (!isOpen) return
-        flip(false)
-        link('')
+        setReverse(false)
+        setDestination('')
         setAmount('')
         setDate(new Date())
         setPayee('')
@@ -99,7 +123,7 @@ export const ContributionSheet = () => {
             <SheetContent className="space-y-4">
                 <SheetHeader>
                     <SheetTitle>
-                        {reverse ? 'Record reversal' : TITLE[kind]}
+                        {reverse ? REVERSED[kind] : TITLE[kind]}
                     </SheetTitle>
                     <SheetDescription>
                         {goal
@@ -109,6 +133,15 @@ export const ContributionSheet = () => {
                 </SheetHeader>
 
                 <form onSubmit={handleSubmit} className="space-y-5 pt-2">
+                    <Segmented
+                        label="Direction"
+                        className="flex w-full"
+                        value={reverse ? 'out' : 'in'}
+                        onChange={(direction) =>
+                            setReverse(direction === 'out')
+                        }
+                        options={DIRECTIONS[kind]}
+                    />
                     <div className="space-y-2">
                         <Label htmlFor={ids.amount}>
                             Amount {KIND_COPY[kind].done}
@@ -134,16 +167,6 @@ export const ContributionSheet = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <label className="flex gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={reverse}
-                                onChange={(e) => flip(e.target.checked)}
-                            />
-                            {kind === 'save'
-                                ? 'Withdraw from savings'
-                                : 'Reverse payment'}
-                        </label>
                         <Label>
                             {reverse ? 'Return to account' : 'From account'}
                         </Label>
@@ -195,39 +218,40 @@ export const ContributionSheet = () => {
                     </div>
 
                     {kind !== 'allowance' && (
-                        <label className="block text-sm">
-                            {kind === 'save'
-                                ? 'Savings or investment account'
-                                : 'Liability account'}{' '}
-                            (optional)
-                            <select
-                                className="mt-1 w-full rounded-md border bg-background p-2"
-                                value={destination}
-                                onChange={(e) => link(e.target.value)}
-                            >
-                                <option value="">No linked account</option>
-                                {accountOptions
-                                    .filter((o) => o.value !== accountId)
-                                    .map((o) => (
-                                        <option key={o.value} value={o.value}>
-                                            {o.label}
-                                        </option>
-                                    ))}
-                            </select>
-                            {kind === 'payoff' && (
-                                <span className="text-xs">
-                                    Record principal here. Enter interest
-                                    separately as an expense.
-                                </span>
+                        <Field
+                            label={
+                                kind === 'save'
+                                    ? 'Savings or investment account (optional)'
+                                    : 'Loan or card account (optional)'
+                            }
+                            hint={
+                                kind === 'payoff'
+                                    ? 'Record principal here. Add interest separately as an expense.'
+                                    : 'Its balance goes up by the same amount.'
+                            }
+                        >
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={destination}
+                                    onChange={setDestination}
+                                    options={[
+                                        {
+                                            value: '',
+                                            label: 'No linked account',
+                                        },
+                                        ...accountOptions.filter(
+                                            (o) => o.value !== accountId
+                                        ),
+                                    ]}
+                                />
                             )}
-                        </label>
+                        </Field>
                     )}
-                    {error && (
-                        <p className="text-sm text-destructive">{error}</p>
-                    )}
+                    <FormError>{error}</FormError>
 
                     <Button className="w-full" size="lg" disabled={isPending}>
-                        {reverse ? 'Record reversal' : TITLE[kind]}
+                        {reverse ? REVERSED[kind] : TITLE[kind]}
                     </Button>
                 </form>
             </SheetContent>

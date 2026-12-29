@@ -103,3 +103,19 @@ export function calculatePlan(
         byCategory,
     }
 }
+
+const PER_MONTH = { day: 365 / 12, week: 52 / 12, month: 1, year: 1 / 12 }
+const EVERY = {
+    day: 'Daily',
+    week: 'Weekly',
+    month: 'Monthly',
+    year: 'Yearly',
+} as const
+
+export const repeatLabel = (s: Pick<Schedule, 'unit' | 'frequency'>) =>
+    s.frequency === 1 ? EVERY[s.unit] : `Every ${s.frequency} ${s.unit}s`
+
+// What a schedule comes to in an average month.
+export const monthlyAmount = (
+    s: Pick<Schedule, 'unit' | 'frequency' | 'amount'>
+) => (s.amount * PER_MONTH[s.unit]) / s.frequency

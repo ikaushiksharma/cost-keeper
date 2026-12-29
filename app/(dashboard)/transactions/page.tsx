@@ -85,7 +85,7 @@ const TransactionsPage = () => {
             <ListCard
                 title="All transactions"
                 actions={
-                    <>
+                    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                         <UploadButton onUpload={onUpload} />
                         <Button
                             size="sm"
@@ -93,15 +93,25 @@ const TransactionsPage = () => {
                             onClick={() => setCopyIncomeOpen(true)}
                         >
                             <Repeat className="size-4" />
-                            Copy last month&apos;s income
+                            <span>
+                                Copy{' '}
+                                <span className="max-sm:sr-only">
+                                    last month&apos;s{' '}
+                                </span>
+                                income
+                            </span>
                         </Button>
-                        <Button size="sm" onClick={newTransaction.onOpen}>
+                        <Button
+                            size="sm"
+                            className="col-span-2"
+                            onClick={newTransaction.onOpen}
+                        >
                             <Plus className="size-4" /> Add transaction
                         </Button>
-                    </>
+                    </div>
                 }
             >
-                <History />{' '}
+                <History />
             </ListCard>
         </>
     )

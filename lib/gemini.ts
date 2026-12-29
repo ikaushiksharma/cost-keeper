@@ -1,6 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { extracted, type Scan } from '@/lib/automation'
-import { today } from './transaction-day'
+import { today } from './days'
 
 export async function generateJSON(
     instruction: string,

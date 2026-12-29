@@ -14,11 +14,11 @@ const pages: Record<string, { title: string; description: string }> = {
     '/reports': {
         title: 'Reports',
         description:
-            'Compare cash flow and explore daily spending across your accounts.',
+            'See where your money went and how it compares with before.',
     },
     '/planning': {
-        title: 'Financial plan',
-        description: 'Manage payments and spending limits across all accounts.',
+        title: 'Plan',
+        description: 'What’s coming up, and what you can still spend.',
     },
     '/goals': {
         title: 'Goals',

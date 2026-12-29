@@ -4,6 +4,7 @@ import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
 
 import { client } from '@/lib/hono'
+import { money } from '@/lib/utils'
 
 type ResponseType = InferResponseType<
     (typeof client.api.transactions)['quick-entry']['$post']
@@ -14,6 +15,18 @@ type RequestType = InferRequestType<
 
 export const useQuickEntry = () => {
     const queryClient = useQueryClient()
+    const refresh = () =>
+        Promise.all(
+            [
+                'transactions',
+                'accounts',
+                'summary',
+                'goals',
+                'goal',
+                'goal-contributions',
+                'goal-stats',
+            ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+        )
 
     const mutation = useMutation<ResponseType, Error, RequestType>({
         mutationFn: async (json) => {
@@ -27,10 +40,9 @@ export const useQuickEntry = () => {
         onSuccess: (data) => {
             if ('preview' in data) return
             if ('parsed' in data && data.parsed) {
-                const amount = Math.abs(data.parsed.amount / 1000)
                 const isExpense = data.parsed.amount < 0
                 toast.success(
-                    `${isExpense ? 'Expense' : 'Income'} of Rs ${amount.toFixed(2)} added to ${data.parsed.accountName}`,
+                    `${isExpense ? 'Expense' : 'Income'} of ${money(Math.abs(data.parsed.amount))} added to ${data.parsed.accountName}`,
                     {
                         duration: 10000,
                         action: {
@@ -47,12 +59,7 @@ export const useQuickEntry = () => {
                                         response,
                                         'Could not undo this entry.'
                                     )
-                                    await queryClient.invalidateQueries({
-                                        queryKey: ['transactions'],
-                                    })
-                                    await queryClient.invalidateQueries({
-                                        queryKey: ['summary'],
-                                    })
+                                    await refresh()
                                     toast.success('Entry undone.')
                                 } catch {
                                     toast.error(
@@ -66,12 +73,7 @@ export const useQuickEntry = () => {
             } else {
                 toast.success('Transaction created.')
             }
-            queryClient.invalidateQueries({ queryKey: ['transactions'] })
-            queryClient.invalidateQueries({ queryKey: ['summary'] })
-            queryClient.invalidateQueries({ queryKey: ['goals'] })
-            queryClient.invalidateQueries({ queryKey: ['goal'] })
-            queryClient.invalidateQueries({ queryKey: ['goal-contributions'] })
-            queryClient.invalidateQueries({ queryKey: ['goal-stats'] })
+            return refresh()
         },
         onError: (error) => {
             toast.error(error.message || 'Failed to create transaction.')

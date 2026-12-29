@@ -9,12 +9,14 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
-import { Select } from '@/components/select'
+import { Field } from '@/components/field'
+import { Picker } from '@/components/picker'
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts'
 import { useGetCategories } from '@/features/categories/api/use-get-categories'
 import { useGetSettings } from '@/features/settings/api/use-get-settings'
 import { useUpdateSettings } from '@/features/settings/api/use-update-settings'
+
+const NONE = { value: '', label: 'None' }
 
 export function QuickEntryDefaults() {
     const accountsQuery = useGetAccounts()
@@ -28,7 +30,7 @@ export function QuickEntryDefaults() {
     }))
 
     const categoryOptions = (categoriesQuery.data ?? []).map((category) => ({
-        label: category.name,
+        label: `${category.icon ?? ''} ${category.name}`,
         value: category.id,
     }))
 
@@ -37,7 +39,7 @@ export function QuickEntryDefaults() {
         accountsQuery.isLoading ||
         categoriesQuery.isLoading
     const isPending = updateSettingsMutation.isPending
-    const portalTarget = typeof document !== 'undefined' ? document.body : null
+    const settings = settingsQuery.data
 
     if (
         (settingsQuery.isError || settingsQuery.isPaused) &&
@@ -70,42 +72,37 @@ export function QuickEntryDefaults() {
                         <Skeleton className="h-16" />
                     </div>
                 ) : (
-                    <div>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="space-y-2">
-                                <Label>Default account</Label>
-                                <Select
-                                    menuPortalTarget={portalTarget}
-                                    value={settingsQuery.data?.defaultAccountId}
-                                    onChange={(value) => {
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label="Default account">
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={settings?.defaultAccountId ?? ''}
+                                    onChange={(value) =>
                                         updateSettingsMutation.mutate({
                                             defaultAccountId: value || null,
                                         })
-                                    }}
-                                    options={accountOptions}
-                                    placeholder="None"
+                                    }
+                                    options={[NONE, ...accountOptions]}
                                     disabled={isPending}
                                 />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label>Default category</Label>
-                                <Select
-                                    menuPortalTarget={portalTarget}
-                                    value={
-                                        settingsQuery.data?.defaultCategoryId
-                                    }
-                                    onChange={(value) => {
+                            )}
+                        </Field>
+                        <Field label="Default category">
+                            {(id) => (
+                                <Picker
+                                    id={id}
+                                    value={settings?.defaultCategoryId ?? ''}
+                                    onChange={(value) =>
                                         updateSettingsMutation.mutate({
                                             defaultCategoryId: value || null,
                                         })
-                                    }}
-                                    options={categoryOptions}
-                                    placeholder="None"
+                                    }
+                                    options={[NONE, ...categoryOptions]}
                                     disabled={isPending}
                                 />
-                            </div>
-                        </div>
+                            )}
+                        </Field>
                     </div>
                 )}
             </CardContent>

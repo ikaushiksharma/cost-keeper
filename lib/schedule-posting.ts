@@ -3,7 +3,7 @@ import { and, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db/drizzle'
 import { schedules } from '@/db/schema'
 import { nextDue, occurrences, type Schedule } from './planning'
-import { today } from './transaction-day'
+import { today } from './days'
 
 // Advance the pointer and write the ledger together. Only one caller can
 // claim a revision, including a race between manual confirmation and cron.

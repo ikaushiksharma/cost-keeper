@@ -16,7 +16,8 @@ import {
 } from '@/db/schema'
 import { ownsRows } from '@/lib/ownership'
 import { monthEnd, nextDue, occurrences } from '@/lib/planning'
-import { today, transactionDay } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
+import { transactionDay } from '@/lib/transaction-day'
 import { advance } from '@/lib/schedule-posting'
 
 const month = z.string().regex(/^20\d\d-(0[1-9]|1[012])$/)

@@ -10,7 +10,7 @@ import {
     reimbursements as claims,
     transactions as t,
 } from '@/db/schema'
-import { today } from '@/lib/transaction-day'
+import { today } from '@/lib/days'
 import { expense } from '@/lib/ledger'
 import { APP_TIME_ZONE } from '@/lib/goals'
 

@@ -2,6 +2,8 @@ import type { Config } from 'tailwindcss'
 
 const config = {
     darkMode: ['class'],
+    // Hover styles only where a pointer can hover, so taps never leave them on.
+    future: { hoverOnlyWhenSupported: true },
     content: [
         './pages/**/*.{ts,tsx}',
         './components/**/*.{ts,tsx}',
