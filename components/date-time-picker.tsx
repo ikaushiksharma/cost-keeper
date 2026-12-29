@@ -78,7 +78,10 @@ export function DateTimePicker({ value, onChange, disabled }: DatePickerProps) {
                     )}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0">
+            <PopoverContent
+                aria-label="Pick a date and time"
+                className="w-auto p-0"
+            >
                 <div className="sm:flex">
                     <Calendar
                         mode="single"

@@ -7,6 +7,7 @@ import { SerwistProvider } from '@serwist/turbopack/react'
 import { QueryProviders } from '@/providers/query-provider'
 import { SheetProvider } from '@/providers/sheet-provider'
 import './globals.css'
+import { RecoverStart } from '@/components/recover-start'
 import { Toaster } from '@/components/ui/sonner'
 import { siteConfig } from '@/config'
 import { cn } from '@/lib/utils'
@@ -34,6 +35,9 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
         <ClerkProvider>
             {/* next-themes writes the theme class on <html> before hydration. */}
             <html lang="en-IN" suppressHydrationWarning>
+                <head>
+                    <RecoverStart />
+                </head>
                 <body
                     className={cn(
                         geistSans.variable,

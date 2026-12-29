@@ -143,7 +143,8 @@ export function periodProgress(
         Math.max(differenceInCalendarDays(today, start) + 1, 0),
         totalDays
     )
-    const daysLeft = Math.max(differenceInCalendarDays(end, today), 0)
+    // Today counts, as it does on the overview.
+    const daysLeft = Math.max(differenceInCalendarDays(end, today) + 1, 0)
     const isPast = today > end
     const isCurrent = today >= start && !isPast
     const expected = required * (elapsedDays / totalDays)
@@ -296,6 +297,9 @@ export function carryFrom(
 }
 
 // "H1 2026", "Q3 2026", "Oct 2026", "2026", or "1 Jan - 15 Mar 2026".
+export const daysLeftLabel = (days: number) =>
+    days === 1 ? 'Last day' : `${days} days left`
+
 export function periodLabel(range: { startsOn: Date; endsOn: Date }): string {
     const start = startOfDay(range.startsOn)
     const end = startOfDay(range.endsOn)
@@ -316,6 +320,6 @@ export function periodLabel(range: { startsOn: Date; endsOn: Date }): string {
         if (months === 1) return format(start, 'MMM yyyy')
     }
     return sameYear
-        ? `${format(start, 'd MMM')} - ${format(end, 'd MMM yyyy')}`
-        : `${format(start, 'd MMM yyyy')} - ${format(end, 'd MMM yyyy')}`
+        ? `${format(start, 'd MMM')} – ${format(end, 'd MMM yyyy')}`
+        : `${format(start, 'd MMM yyyy')} – ${format(end, 'd MMM yyyy')}`
 }

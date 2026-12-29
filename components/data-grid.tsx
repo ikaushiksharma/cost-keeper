@@ -191,7 +191,7 @@ export const DataGridLoading = () => (
                     <Skeleton className="h-4 w-16" />
                     <Skeleton className="size-8 rounded-full" />
                 </div>
-                <Skeleton className="h-7 w-36" />
+                <Skeleton className="h-7 w-full max-w-36" />
             </Card>
         ))}
     </div>

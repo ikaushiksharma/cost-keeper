@@ -222,13 +222,13 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                                         {format(
                                                             parseISO(t.date),
-                                                            'MMM d'
+                                                            'd MMM'
                                                         )}
                                                         <ArrowRight className="size-3" />
                                                         <span className="font-medium text-foreground">
                                                             {format(
                                                                 suggestedDate,
-                                                                'MMM d'
+                                                                'd MMM'
                                                             )}
                                                         </span>
                                                     </span>
@@ -241,7 +241,7 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                                                 className={badgeVariants({
                                                     variant: 'outline',
                                                     className:
-                                                        'col-start-2 justify-self-start border-transparent bg-income/10 font-mono tabular-nums text-income sm:col-start-3',
+                                                        'col-start-2 justify-self-start border-transparent bg-card font-mono tabular-nums text-income sm:col-start-3',
                                                 })}
                                             >
                                                 +{formatCurrency(t.amount)}

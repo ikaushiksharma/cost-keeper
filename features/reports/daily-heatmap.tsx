@@ -11,7 +11,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const TINTS = [
     'bg-brand/15',
     'bg-brand/35',
-    'bg-brand/60',
+    'bg-brand/50',
     'bg-brand text-brand-foreground',
 ]
 
@@ -38,7 +38,6 @@ export function DailyHeatmap({
                         <Link
                             key={day}
                             title={label}
-                            aria-label={label}
                             style={
                                 i ? undefined : { gridColumnStart: offset + 1 }
                             }
@@ -59,9 +58,12 @@ export function DailyHeatmap({
                         >
                             <span className="font-medium">
                                 {Number(day.slice(-2))}
+                                <span className="sr-only">
+                                    {format(parseISO(day), ' MMMM')}
+                                </span>
                             </span>
                             {spent !== 0 && (
-                                <span className="hidden text-[11px] tabular-nums sm:block">
+                                <span className="text-[11px] tabular-nums max-sm:sr-only">
                                     {compactMoney(spent)}
                                 </span>
                             )}

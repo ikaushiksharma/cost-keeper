@@ -420,7 +420,7 @@ try {
         /from=2028-02-01/
     )
     await page.getByRole('radio', { name: '1 year' }).click()
-    await page.getByRole('link', { name: /^March 2027/ }).waitFor()
+    await page.getByRole('link', { name: /^Mar 2027/ }).waitFor()
     for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 780 })
         assert.equal(await overflow(), 0)

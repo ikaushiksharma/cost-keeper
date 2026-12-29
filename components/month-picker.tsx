@@ -63,6 +63,7 @@ type PeriodProps = {
     onChange: (value: string) => void
     min?: string
     max?: string
+    className?: string
 }
 
 const shell = 'rounded-md border border-input bg-card sm:w-52'
@@ -74,6 +75,7 @@ export const MonthPicker = ({
     onChange,
     min = '2000-01',
     max = '2099-12',
+    className,
 }: PeriodProps) => {
     const [open, setOpen] = useState(false)
     const [year, setYear] = useState(Number(value.slice(0, 4)))
@@ -87,7 +89,7 @@ export const MonthPicker = ({
     return (
         <Stepper
             unit="month"
-            className={shell}
+            className={cn(shell, className)}
             onPrevious={move(-1)}
             onNext={move(1)}
         >
@@ -107,7 +109,7 @@ export const MonthPicker = ({
                         {format(parseISO(`${value}-01`), 'MMMM yyyy')}
                     </button>
                 </PopoverTrigger>
-                <PopoverContent className="w-64 p-2">
+                <PopoverContent aria-label={label} className="w-64 p-2">
                     <Stepper
                         unit="year"
                         onPrevious={

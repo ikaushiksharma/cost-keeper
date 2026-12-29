@@ -61,7 +61,12 @@ export const ContributionSheet = () => {
     const accountMutation = useCreateAccount()
     const settingsQuery = useGetSettings()
     const mutation = useCreateContribution(goalId)
-    const ids = { amount: useId(), payee: useId(), notes: useId() }
+    const ids = {
+        amount: useId(),
+        payee: useId(),
+        notes: useId(),
+        account: useId(),
+    }
 
     const [reverse, setReverse] = useState(false)
     const [destination, setDestination] = useState('')
@@ -167,10 +172,11 @@ export const ContributionSheet = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <Label>
+                        <Label htmlFor={ids.account}>
                             {reverse ? 'Return to account' : 'From account'}
                         </Label>
                         <CreatableSelect
+                            id={ids.account}
                             placeholder="Pick an account"
                             options={accountOptions}
                             value={accountId}

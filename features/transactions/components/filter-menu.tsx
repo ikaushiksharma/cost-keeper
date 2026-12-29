@@ -91,8 +91,8 @@ export function FilterMenu({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
+                aria-label="Filters"
                 align="end"
-                collisionPadding={16}
                 className="max-h-[min(34rem,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] space-y-5 overflow-y-auto overscroll-contain"
             >
                 <div className="grid grid-cols-2 gap-3">

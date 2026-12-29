@@ -40,7 +40,7 @@ export const EditTransactionSheet = () => {
     const categoryMutation = useCreateCategory()
     const categoryQuery = useGetCategories()
     const categoryOptions = (categoryQuery.data ?? []).map((category) => ({
-        label: category.name,
+        label: `${category.icon ?? ''} ${category.name}`.trim(),
         value: category.id,
     }))
 

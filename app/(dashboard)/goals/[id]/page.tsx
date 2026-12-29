@@ -53,6 +53,7 @@ import { useBulkDeleteTransactions } from '@/features/transactions/api/use-bulk-
 import {
     CADENCE_LABEL,
     KIND_COPY,
+    daysLeftLabel,
     periodLabel,
     periodProgress,
     pickCurrentPeriod,
@@ -293,8 +294,8 @@ const GoalPage = () => {
             )}
 
             {period && progress ? (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                    <Card className="space-y-5 p-5 lg:col-span-6 lg:p-6">
+                <div className="grid gap-4 min-[360px]:grid-cols-2 lg:grid-cols-12">
+                    <Card className="col-span-full space-y-5 p-5 lg:col-span-6 lg:p-6">
                         <div className="flex items-center justify-between gap-3">
                             <p className="text-sm font-medium text-muted-foreground">
                                 {period.label || periodLabel(period)}
@@ -329,7 +330,7 @@ const GoalPage = () => {
                             </span>{' '}
                             {copy.done}
                             {progress.isCurrent &&
-                                `, ${progress.daysLeft} days left`}
+                                `, ${daysLeftLabel(progress.daysLeft).toLowerCase()}`}
                             {perDay !== null &&
                                 `. About ${formatRupees(Math.ceil(perDay))} a day to finish on time.`}
                         </p>
@@ -340,7 +341,7 @@ const GoalPage = () => {
                         value={formatRupees(progress.required)}
                         note={
                             period.carryIn !== 0
-                                ? `${formatRupees(period.targetAmount)} ${period.carryIn > 0 ? '+' : '-'} ${formatRupees(Math.abs(period.carryIn))} carried`
+                                ? `${formatRupees(period.targetAmount)} ${period.carryIn > 0 ? '+' : '−'} ${formatRupees(Math.abs(period.carryIn))} carried`
                                 : undefined
                         }
                     />
@@ -441,10 +442,10 @@ const Stat = ({
     value: string
     note?: string
 }) => (
-    <Card className="flex flex-col justify-between gap-6 p-5 lg:col-span-3 lg:p-6">
+    <Card className="flex flex-col justify-between gap-6 p-4 sm:p-5 lg:col-span-3 lg:p-6">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <div className="space-y-1">
-            <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight">
+            <p className="font-mono text-xl font-semibold tabular-nums tracking-tight sm:text-2xl">
                 {value}
             </p>
             {note && (
@@ -463,8 +464,8 @@ const GoalPageSkeleton = () => (
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-4 w-40" />
         </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card className="space-y-4 p-6 lg:col-span-6">
+        <div className="grid gap-4 min-[360px]:grid-cols-2 lg:grid-cols-12">
+            <Card className="col-span-full space-y-4 p-6 lg:col-span-6">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-11 w-56" />
                 <Skeleton className="h-2 w-full rounded-full" />

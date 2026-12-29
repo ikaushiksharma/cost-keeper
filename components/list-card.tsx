@@ -24,7 +24,7 @@ export const ListCard = ({
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 lg:px-6 lg:pt-5">
             <h2 className="flex items-baseline gap-2 text-base font-semibold">
                 {title}
-                {count !== undefined && (
+                {!!count && (
                     <span className="text-sm font-normal text-muted-foreground tabular-nums">
                         {count}
                     </span>

@@ -62,7 +62,7 @@ function RecordPayment({ rule }: { rule: PlanRule }) {
                     Record
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="end">
+            <PopoverContent align="end" aria-label={`Record ${rule.name}`}>
                 <form className="space-y-3" onSubmit={submit}>
                     <Field label={`Amount for ${rule.name}`}>
                         {(id) => (

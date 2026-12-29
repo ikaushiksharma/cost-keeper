@@ -30,7 +30,7 @@ export const TableHeadSelect = ({
             <SelectTrigger
                 aria-label={`Map column ${columnIndex + 1}`}
                 className={cn(
-                    'focus:ring-offset-0 focus:ring-transparent outline-none border-none bg-transparent capitalize',
+                    'h-9 capitalize',
                     currentSelection && 'text-brand'
                 )}
             >

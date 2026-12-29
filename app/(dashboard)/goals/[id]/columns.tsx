@@ -17,6 +17,8 @@ export type ContributionRow = {
     account: string
 }
 
+const day = ({ date }: ContributionRow) => format(new Date(date), 'd MMM yyyy')
+
 export const columns: ColumnDef<ContributionRow>[] = [
     {
         id: 'select',
@@ -43,10 +45,11 @@ export const columns: ColumnDef<ContributionRow>[] = [
     },
     {
         accessorKey: 'date',
+        meta: { className: 'max-sm:hidden' },
         header: ({ column }) => <SortHeader column={column} label="Date" />,
         cell: ({ row }) => (
             <span className="tabular-nums text-muted-foreground">
-                {format(new Date(row.original.date), 'dd MMM yyyy')}
+                {day(row.original)}
             </span>
         ),
     },
@@ -56,8 +59,11 @@ export const columns: ColumnDef<ContributionRow>[] = [
             <SortHeader column={column} label="Description" />
         ),
         cell: ({ row }) => (
-            <div className="max-w-[28ch]">
+            <div className="max-w-[calc(100vw-15rem)] sm:max-w-[28ch]">
                 <p className="truncate font-medium">{row.original.payee}</p>
+                <p className="truncate text-xs text-muted-foreground sm:hidden">
+                    {day(row.original)} · {row.original.account}
+                </p>
                 {row.original.notes && (
                     <p className="truncate text-xs text-muted-foreground">
                         {row.original.notes}
@@ -68,6 +74,7 @@ export const columns: ColumnDef<ContributionRow>[] = [
     },
     {
         accessorKey: 'account',
+        meta: { className: 'max-sm:hidden' },
         header: ({ column }) => <SortHeader column={column} label="Account" />,
         cell: ({ row }) => (
             <span className="text-muted-foreground">
@@ -90,6 +97,7 @@ export const columns: ColumnDef<ContributionRow>[] = [
     },
     {
         id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => <Actions locked id={row.original.id} />,
     },
 ]

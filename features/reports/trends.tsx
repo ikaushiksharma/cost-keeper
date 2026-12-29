@@ -45,6 +45,8 @@ export function Trends({
         Math.max(...rows.flatMap((row) => [row.income, row.spent]))
     )
     const top = ticks[ticks.length - 1]
+    // The card beside it is taller in the yearly report.
+    const height = year ? 'h-52 lg:h-80' : 'h-52'
 
     return (
         <ListCard
@@ -72,7 +74,10 @@ export function Trends({
             <div className="flex gap-3">
                 <div
                     aria-hidden
-                    className="flex h-52 flex-col-reverse justify-between text-right text-[11px] leading-none text-muted-foreground"
+                    className={cn(
+                        'flex flex-col-reverse justify-between text-right text-[11px] leading-none text-muted-foreground',
+                        height
+                    )}
                 >
                     {ticks.map((tick) => (
                         <span key={tick} className="-my-[5px]">
@@ -83,7 +88,10 @@ export function Trends({
                 <div className="relative min-w-0 flex-1">
                     <div
                         aria-hidden
-                        className="absolute inset-x-0 top-0 flex h-52 flex-col justify-between"
+                        className={cn(
+                            'absolute inset-x-0 top-0 flex flex-col justify-between',
+                            height
+                        )}
                     >
                         {ticks.map((tick) => (
                             <span key={tick} className="border-t" />
@@ -98,7 +106,7 @@ export function Trends({
                                     <Tooltip key={row.month}>
                                         <TooltipTrigger asChild>
                                             <Link
-                                                aria-label={`${format(start, 'MMMM yyyy')}: income ${money(row.income)}, expenses ${money(row.spent)}`}
+                                                aria-label={`${format(start, 'MMM yyyy')}: income ${money(row.income)}, expenses ${money(row.spent)}`}
                                                 href={`/transactions?${new URLSearchParams(
                                                     {
                                                         from: `${row.month}-01`,
@@ -116,7 +124,12 @@ export function Trends({
                                                 )}`}
                                                 className="group min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                             >
-                                                <span className="flex h-52 items-end justify-center gap-0.5 rounded-t-md px-0.5 transition-colors group-hover:bg-muted/60">
+                                                <span
+                                                    className={cn(
+                                                        'flex items-end justify-center gap-0.5 rounded-t-md px-0.5 transition-colors group-hover:bg-muted/60',
+                                                        height
+                                                    )}
+                                                >
                                                     {series.map(
                                                         ({ key, fill }) => (
                                                             <span

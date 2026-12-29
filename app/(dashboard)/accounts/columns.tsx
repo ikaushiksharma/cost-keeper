@@ -108,6 +108,7 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
         size: 48,
         cell: ({ row: { original: account } }) => (
             <Actions id={account.id} href={transactionsHref(account)} />

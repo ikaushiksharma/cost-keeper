@@ -114,11 +114,12 @@ export function Budgets({
                     <>
                         <MonthPicker
                             label="Budget month"
+                            className="max-sm:grow"
                             value={month}
                             onChange={setMonth}
                         />
                         {!!rows?.length && (
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 max-sm:grow">
                                 <Button
                                     size="sm"
                                     className="flex-1"
@@ -199,7 +200,11 @@ export function Budgets({
                                     <CategoryIcon
                                         {...category}
                                         name={name}
-                                        icon={category?.icon || undefined}
+                                        icon={
+                                            limit.categoryId
+                                                ? category?.icon || undefined
+                                                : '💰'
+                                        }
                                     />
                                     <div className="min-w-0 flex-1 space-y-2">
                                         <div className="flex flex-wrap items-baseline justify-between gap-x-3">

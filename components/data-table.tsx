@@ -4,6 +4,7 @@ import {
     type ColumnDef,
     type ColumnFiltersState,
     type Row,
+    type RowData,
     type SortingState,
     flexRender,
     getCoreRowModel,
@@ -27,6 +28,13 @@ import {
 } from '@/components/ui/table'
 import { useConfirm } from '@/hooks/use-confirm'
 import { cn, formatCurrency } from '@/lib/utils'
+
+declare module '@tanstack/react-table' {
+    interface ColumnMeta<TData extends RowData, TValue> {
+        // For the header and every cell, e.g. to hide the column on phones.
+        className?: string
+    }
+}
 
 const SEARCH_FROM = 8
 
@@ -176,6 +184,8 @@ export function DataTable<TData extends { id: string }, TValue>({
                                             key={header.id}
                                             className={cn(
                                                 'h-10 whitespace-nowrap px-2 py-1 sm:px-4',
+                                                header.column.columnDef.meta
+                                                    ?.className,
                                                 // Spare width goes to the names.
                                                 header.id === filterKey &&
                                                     'w-full'
@@ -255,7 +265,12 @@ export function DataTable<TData extends { id: string }, TValue>({
                                                 .map((cell) => (
                                                     <TableCell
                                                         key={cell.id}
-                                                        className="whitespace-nowrap px-2 py-2.5 sm:px-4"
+                                                        className={cn(
+                                                            'whitespace-nowrap px-2 py-2.5 sm:px-4',
+                                                            cell.column
+                                                                .columnDef.meta
+                                                                ?.className
+                                                        )}
                                                     >
                                                         {flexRender(
                                                             cell.column

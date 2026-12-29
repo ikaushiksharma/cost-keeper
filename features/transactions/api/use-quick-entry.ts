@@ -16,6 +16,20 @@ type RequestType = InferRequestType<
     (typeof client.api.transactions)['quick-entry']['$post']
 >['json']
 
+// Reads a simple entry without the internet or the AI, to look over before it is
+// saved.
+function readHere(message: string) {
+    const { book } = getState()
+    if (!book) return null
+    const entry = plainEntry(message, {
+        accounts: book.accounts.filter((a) => !a.archived),
+        categories: book.categories,
+        rules: book.merchantRules,
+        ...readSettings(book),
+    })
+    return entry && { preview: [entry] }
+}
+
 export const useQuickEntry = () => {
     const queryClient = useQueryClient()
     const refresh = () =>
@@ -33,21 +47,21 @@ export const useQuickEntry = () => {
 
     const mutation = useMutation<ResponseType, Error, RequestType>({
         mutationFn: async (json) => {
-            const { book } = getState()
-            if (!navigator.onLine && book) {
-                const entry = plainEntry(json.message, {
-                    accounts: book.accounts.filter((a) => !a.archived),
-                    categories: book.categories,
-                    rules: book.merchantRules,
-                    ...readSettings(book),
-                })
+            const { book, syncError } = getState()
+            if (book && (!navigator.onLine || syncError)) {
+                const entry = readHere(json.message)
                 if (!entry) throw Error('Include an amount, such as Chai 40.')
-                return { preview: [entry] }
+                return entry
             }
             const response = await client.api.transactions['quick-entry'].$post(
                 { json }
             )
 
+            // The AI couldn't read it, and nothing was saved.
+            if (response.status === 422) {
+                const entry = readHere(json.message)
+                if (entry) return entry
+            }
             await ensureOk(response, 'Failed to create transaction.')
             return await response.json()
         },

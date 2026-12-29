@@ -6,7 +6,7 @@ import {
     reviewCSV,
     importKey,
 } from '../lib/csv-import'
-import { carryFrom, periodProgress } from '../lib/goals'
+import { carryFrom, daysLeftLabel, periodProgress } from '../lib/goals'
 import { transactionRequest } from '../lib/requests'
 import { convertAmountToMilliunits } from '../lib/utils'
 
@@ -120,4 +120,22 @@ test('an HTTP error rejects the mutation even when its body is not JSON', async 
     const ok = Response.json({ id: 'saved' })
     await ensureOk(ok, 'Failed')
     expect(await ok.json()).toEqual({ id: 'saved' })
+})
+
+test('the days left in a goal period include today', () => {
+    const period = {
+        startsOn: new Date(2026, 11, 1),
+        endsOn: new Date(2026, 11, 31),
+        targetAmount: 1000,
+        carryIn: 0,
+        done: 0,
+    }
+    const left = (day: number) =>
+        periodProgress('save', period, new Date(2026, 11, day)).daysLeft
+    expect([left(1), left(29), left(31)]).toEqual([31, 3, 1])
+    expect(periodProgress('save', period, new Date(2027, 0, 1)).daysLeft).toBe(
+        0
+    )
+    expect(daysLeftLabel(3)).toBe('3 days left')
+    expect(daysLeftLabel(1)).toBe('Last day')
 })

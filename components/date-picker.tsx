@@ -52,7 +52,7 @@ export const DatePicker = ({
                 </Button>
             </PopoverTrigger>
 
-            <PopoverContent>
+            <PopoverContent aria-label="Pick a date">
                 <Calendar
                     mode="single"
                     selected={value}

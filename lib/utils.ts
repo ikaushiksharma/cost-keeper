@@ -59,11 +59,11 @@ export function formatDateRange(period?: Period) {
     const defaultFrom = startOfMonth(defaultTo)
 
     if (!period?.from) {
-        return `${format(defaultFrom, 'd MMM')} - ${format(defaultTo, 'd MMM yyyy')}`
+        return `${format(defaultFrom, 'd MMM')} – ${format(defaultTo, 'd MMM yyyy')}`
     }
 
     if (period?.to) {
-        return `${format(period.from, 'd MMM')} - ${format(period.to, 'd MMM yyyy')}`
+        return `${format(period.from, 'd MMM')} – ${format(period.to, 'd MMM yyyy')}`
     }
 
     return format(period.from, 'd MMM yyyy')

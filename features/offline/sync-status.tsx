@@ -126,6 +126,7 @@ export function SyncStatus() {
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent
+                        aria-label="Sync"
                         align="end"
                         className="max-h-[70dvh] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto"
                     >

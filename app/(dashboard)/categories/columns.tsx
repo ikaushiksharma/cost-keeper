@@ -59,6 +59,7 @@ export const columns: ColumnDef<ResponseType>[] = [
     },
     {
         id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
         size: 48,
         cell: ({ row }) => <Actions id={row.original.id} />,
     },

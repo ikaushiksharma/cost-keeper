@@ -87,6 +87,8 @@
     body {
         @apply bg-background text-foreground antialiased;
         font-feature-settings: "ss01", "cv11";
+        /* Otherwise the font tucks the point in 37.1 out of sight. */
+        font-variant-numeric: tabular-nums;
     }
     ::selection {
         background: hsl(var(--brand) / 0.25);
