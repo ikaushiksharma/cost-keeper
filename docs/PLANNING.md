@@ -8,6 +8,8 @@ Configure a private random `CRON_SECRET` for the production Vercel project befor
 
 ## Scheduling
 
+For recurring income, choose **New schedule** on the Plan page and select **Income**. Start with the next unpaid date. Previously copied income stays in transaction history, and pending offline copies still sync.
+
 - New schedules default to confirmation. Automatic schedules catch up all missed occurrences starting with the supplied due date. No money is sent to an external account.
 - Recording creates an ordinary transaction on its scheduled day. Adjusting the confirmation amount only changes that occurrence. Skip a date if you already recorded it by hand or imported it.
 - Monthly and yearly schedules retain the original day after short months. End dates are inclusive. Pausing stops reservations and posting. Resuming an automatic schedule skips past dates, while a confirmation schedule keeps its outstanding date for review.

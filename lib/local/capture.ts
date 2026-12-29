@@ -2,17 +2,15 @@ import { md5 } from '@noble/hashes/legacy'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
 import { addMonths, format, parseISO, subMonths } from 'date-fns'
 
-import { today } from '@/lib/days'
 import type { confirmRequest, copyIncomeRequest } from '@/lib/requests'
 import { type Book, byId, classify, dayFor, newTransaction } from './book'
 import { type Change, istMidnight, Refused, type Request } from './change'
-import { newest } from './query'
 
 // The same ID the server gives a copy, so that one income is copied only once.
-export const copyIdOf = (id: string, month: string) =>
+const copyIdOf = (id: string, month: string) =>
     `income_${bytesToHex(md5(utf8ToBytes(`${id}:${month}`)))}`
 
-export function incomeBefore(book: Book, month: string) {
+function incomeBefore(book: Book, month: string) {
     const previous = format(subMonths(parseISO(`${month}-01`), 1), 'yyyy-MM')
     const accounts = byId(book.accounts)
     const { isIncome } = classify(book)
@@ -31,46 +29,6 @@ export function incomeBefore(book: Book, month: string) {
                 'yyyy-MM-dd'
             ),
         }))
-}
-
-export function readLastMonthIncome(book: Book) {
-    const accounts = byId(book.accounts)
-    const categories = byId(book.categories)
-    const ids = new Set(book.transactions.map((t) => t.id))
-    const { isMovement } = classify(book)
-    return incomeBefore(book, today().slice(0, 7))
-        .sort((a, b) => newest(a.row, b.row))
-        .map(({ row, copyId, destination }) => {
-            const category = row.categoryId
-                ? categories.get(row.categoryId)
-                : undefined
-            return {
-                id: row.id,
-                date: dayFor(row),
-                destination,
-                copied: ids.has(copyId),
-                possibleMatch: book.transactions.some(
-                    (t) =>
-                        t.accountId === row.accountId &&
-                        t.amount === row.amount &&
-                        t.payee === row.payee &&
-                        !t.goalId &&
-                        !isMovement(t) &&
-                        t.source !== 'refund' &&
-                        t.source !== 'reimbursement' &&
-                        dayFor(t) === destination
-                ),
-                linkedId: row.linkedId,
-                returned: row.returned,
-                source: row.source,
-                icon: category?.icon ?? null,
-                color: category?.color ?? null,
-                category: category?.name ?? null,
-                payee: row.payee,
-                amount: row.amount,
-                account: accounts.get(row.accountId)?.name ?? '',
-            }
-        })
 }
 
 export function copyIncome(
