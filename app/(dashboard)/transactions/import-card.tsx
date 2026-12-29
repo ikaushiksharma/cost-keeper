@@ -110,7 +110,7 @@ export function ImportCard({
         values.length > 0 &&
         values.length <= maxImportRows
     return (
-        <Card>
+        <Card data-unsaved="">
             <CardHeader>
                 <CardTitle>Review CSV import</CardTitle>
                 <CardDescription>

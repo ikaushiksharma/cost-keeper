@@ -106,15 +106,25 @@ self.addEventListener('activate', (event) => {
     )
 })
 
+async function keep(cache: Cache, key: string, request: Request) {
+    if (await cache.match(key, { ignoreVary: true })) return
+    const response = await fetch(request).catch(() => null)
+    if (response?.ok && !response.redirected) await cache.put(key, response)
+}
+
+// Each page is kept twice: whole, to open it, and as the part that Next asks
+// for when a link is followed, so that links don't reload the app offline.
 async function keepAllPages() {
     const cache = await caches.open(PAGE_CACHE)
     await Promise.all(
-        PAGES.map(async (page) => {
-            if (await cache.match(page, { ignoreVary: true })) return
-            const response = await fetch(page).catch(() => null)
-            if (response?.ok && !response.redirected)
-                await cache.put(page, response)
-        })
+        PAGES.flatMap((page) => [
+            keep(cache, page, new Request(page)),
+            keep(
+                cache,
+                `${page}?part=page`,
+                new Request(`${page}?_rsc`, { headers: { rsc: '1' } })
+            ),
+        ])
     )
 }
 

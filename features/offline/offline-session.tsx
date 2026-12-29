@@ -10,12 +10,14 @@ const REFRESH_MS = 30_000
 const RELOAD_KEY = 'ck-reloaded'
 const RELOAD_PAUSE_MS = 5 * 60_000
 
+// Anything that a reload would lose. A form outside a dialog marks itself with
+// data-unsaved.
+const UNSAVED = '[role=dialog], [data-unsaved], input:focus, textarea:focus'
+
 // Clerk gives up when it can't load, which is what happens when the app is
 // opened offline. A reload is the only way to start it again.
 function reloadToSignIn() {
-    // Nothing typed is lost: this waits while a form is open.
-    if (document.querySelector('[role=dialog], input:focus, textarea:focus'))
-        return
+    if (document.querySelector(UNSAVED)) return
     const last = Number(sessionStorage.getItem(RELOAD_KEY))
     if (Date.now() - last < RELOAD_PAUSE_MS) return
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()))

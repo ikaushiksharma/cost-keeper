@@ -56,6 +56,7 @@ export function QuickTransactionEntry() {
         <section aria-labelledby={`${inputId}-label`} className="space-y-2.5">
             <form
                 onSubmit={handleSubmit}
+                data-unsaved={message ? '' : undefined}
                 className="group flex items-center gap-2 rounded-lg border bg-card p-1.5 pl-4 shadow-[0_1px_2px_hsl(240_10%_10%/0.04)] transition-shadow focus-within:border-ring focus-within:ring-1 focus-within:ring-ring"
             >
                 <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />

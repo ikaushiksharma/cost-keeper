@@ -36,6 +36,7 @@ function RuleForm({ onClose }: { onClose: () => void }) {
     }
     return (
         <form
+            data-unsaved=""
             className="space-y-4 rounded-md border bg-muted/40 p-4"
             onSubmit={submit}
         >
