@@ -14,7 +14,7 @@ import {
     Wallet,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
 import { DataTable } from '@/components/data-table'
@@ -70,7 +70,8 @@ const ACTION_LABEL = {
 } as const
 
 const GoalPage = () => {
-    const { id } = useParams<{ id: string }>()
+    // From the address, because every goal shares one saved page offline.
+    const id = usePathname().split('/')[2]
     const goalQuery = useGetGoal(id)
     const goal = goalQuery.data
     const editMutation = useEditGoal(id)
@@ -95,7 +96,7 @@ const GoalPage = () => {
     const period = goal?.periods.find((p) => p.id === periodId) ?? current
     const contributionsQuery = useGetContributions(id, period)
 
-    if ((goalQuery.isError || goalQuery.isPaused) && !goalQuery.data)
+    if (goalQuery.isError && !goalQuery.data)
         return <LoadError label="goal" query={goalQuery} />
     if (goalQuery.isLoading) return <GoalPageSkeleton />
 
@@ -376,8 +377,7 @@ const GoalPage = () => {
                             ? 'Spending'
                             : 'Contributions'}
                     </h3>
-                    {contributionsQuery.isError ||
-                    contributionsQuery.isPaused ? (
+                    {contributionsQuery.isError ? (
                         <LoadError
                             label="contributions"
                             query={contributionsQuery}

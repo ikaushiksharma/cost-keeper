@@ -11,12 +11,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
-import { useGetSettings } from '@/features/settings/api/use-get-settings'
-import { type Draft, ruleCategory } from '@/lib/automation'
+import { useOnline } from '@/features/offline/use-online'
+import type { Draft } from '@/lib/automation'
 import { AskQuestion, DescribeEntries, ScanReceipt } from './capture-input'
-import { useOffline } from './offline'
 import { type Review, ReviewEntries } from './review-entries'
-import { useRules } from './use-rules'
 
 const TOOLS = [
     {
@@ -44,9 +42,6 @@ const TOOLS = [
 
 type Mode = (typeof TOOLS)[number]['mode']
 
-// The confirm endpoint takes this many entries at a time.
-const MAX_REVIEW = 25
-
 type CaptureToolsProps = {
     review: Review | null
     onReview: (review: Review | null) => void
@@ -54,31 +49,15 @@ type CaptureToolsProps = {
 
 export function CaptureTools({ review, onReview }: CaptureToolsProps) {
     const [mode, setMode] = useState<Mode>()
-    const offline = useOffline()
-    const rules = useRules()
-    const defaults = useGetSettings()
-    const queued = offline.rows.slice(0, MAX_REVIEW)
+    const online = useOnline()
     const tool = TOOLS.find((item) => item.mode === mode)
 
     const close = () => {
         setMode(undefined)
         onReview(null)
     }
-    const reviewDrafts = () =>
-        onReview({
-            source: 'offline',
-            rows: queued.map((row) => ({
-                ...row,
-                accountId: defaults.data?.defaultAccountId || '',
-                categoryId:
-                    ruleCategory(row.payee, rules.data || []) ||
-                    defaults.data?.defaultCategoryId ||
-                    '',
-            })),
-        })
     const discard = (row: Draft) => {
         if (!review) return
-        if (review.source === 'offline') offline.clear([row])
         const rows = review.rows.filter((other) => other.id !== row.id)
         if (rows.length) onReview({ ...review, rows })
         else close()
@@ -86,7 +65,7 @@ export function CaptureTools({ review, onReview }: CaptureToolsProps) {
 
     return (
         <div className="flex gap-1.5 max-sm:w-full">
-            {offline.online ? (
+            {online ? (
                 TOOLS.map(({ mode: value, name, icon: Icon }) => (
                     <Button
                         key={value}
@@ -101,22 +80,11 @@ export function CaptureTools({ review, onReview }: CaptureToolsProps) {
                     </Button>
                 ))
             ) : (
-                <Button asChild size="sm" className="h-8 text-xs">
-                    <a href="/capture.html">
-                        <WifiOff className="size-3.5" />
-                        You’re offline. Add a draft
-                    </a>
-                </Button>
-            )}
-            {queued.length > 0 && offline.online && (
-                <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 text-xs"
-                    onClick={reviewDrafts}
-                >
-                    Review drafts ({queued.length})
-                </Button>
+                <p className="flex min-h-8 items-center gap-2 text-xs text-muted-foreground">
+                    <WifiOff className="size-3.5 shrink-0" aria-hidden />
+                    Quick add works offline. Scanning and questions need
+                    internet.
+                </p>
             )}
             <Dialog
                 open={!!review || !!tool}
@@ -139,11 +107,7 @@ export function CaptureTools({ review, onReview }: CaptureToolsProps) {
                         <ReviewEntries
                             initial={review}
                             onDiscard={discard}
-                            onSaved={(rows) => {
-                                if (review.source === 'offline')
-                                    offline.clear(rows)
-                                close()
-                            }}
+                            onSaved={close}
                         />
                     ) : mode === 'ask' ? (
                         <AskQuestion />

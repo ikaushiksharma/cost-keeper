@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { insertTransactionSchema } from '../db/schema'
 import { ensureOk } from '../lib/api-error'
 import {
     initialMapping,
@@ -8,10 +7,11 @@ import {
     importKey,
 } from '../lib/csv-import'
 import { carryFrom, periodProgress } from '../lib/goals'
+import { transactionRequest } from '../lib/requests'
 import { convertAmountToMilliunits } from '../lib/utils'
 
 test('cent-level inputs are integer milliunits for both signs', () => {
-    const schema = insertTransactionSchema.shape.amount
+    const schema = transactionRequest.shape.amount
     for (const [amount, expected] of [
         [129.99, 129990],
         [-129.99, -129990],

@@ -1,8 +1,8 @@
 'use client'
 
-import { useUser } from '@clerk/nextjs'
 import { Bookmark, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
+import { useStore } from '@/features/offline/store'
 import { toast } from 'sonner'
 
 import { Field } from '@/components/field'
@@ -30,8 +30,8 @@ type View = { name: string; filters: Partial<HistoryFilters> }
 
 // Named filter sets, kept on this device for each person who signs in.
 function useSavedViews() {
-    const { user } = useUser()
-    const key = `history-filters-${user?.id}`
+    const { person } = useStore()
+    const key = `history-filters-${person?.id}`
     const [views, setViews] = useState<View[]>([])
     useEffect(() => {
         try {

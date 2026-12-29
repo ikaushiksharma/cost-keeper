@@ -19,17 +19,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { convertAmountToMilliunits } from '@/lib/utils'
-import { accountTypes, insertAccountSchema } from '@/db/schema'
+import { accountTypes } from '@/lib/account-types'
+import { accountRequest } from '@/lib/requests'
 
-const formSchema = insertAccountSchema.pick({
-    type: true,
-    opening: true,
-    archived: true,
-    name: true,
-    excludeFromHome: true,
-})
-
-export type FormValues = z.infer<typeof formSchema>
+export type FormValues = z.infer<typeof accountRequest>
 
 type AccountFormProps = {
     id?: string
@@ -47,7 +40,7 @@ export const AccountForm = ({
     disabled,
 }: AccountFormProps) => {
     const form = useForm<FormValues>({
-        resolver: zodResolver(formSchema),
+        resolver: zodResolver(accountRequest),
         defaultValues,
     })
     const [opening, setOpening] = useState(

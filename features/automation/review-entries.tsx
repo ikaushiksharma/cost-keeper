@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts'
 import { useGetCategories } from '@/features/categories/api/use-get-categories'
-import { useConfirm } from '@/hooks/use-confirm'
 import { ensureOk } from '@/lib/api-error'
 import { type Draft, draft } from '@/lib/automation'
 import { shortDay, today } from '@/lib/days'
@@ -23,7 +22,7 @@ import { client } from '@/lib/hono'
 import { cn, convertAmountToMilliunits } from '@/lib/utils'
 
 export type Review = {
-    source: 'batch' | 'receipt' | 'offline'
+    source: 'batch' | 'receipt'
     rows: Draft[]
 }
 
@@ -232,7 +231,7 @@ function Entry({
 type ReviewEntriesProps = {
     initial: Review
     onDiscard: (row: Draft) => void
-    onSaved: (rows: Draft[]) => void
+    onSaved: () => void
 }
 
 export function ReviewEntries({
@@ -250,11 +249,6 @@ export function ReviewEntries({
             ).map((row) => row.id)[0]
     )
     const save = useSaveEntries()
-    const [ConfirmDialog, confirm] = useConfirm(
-        'Delete this draft?',
-        'It’s only stored on this device, so it can’t be brought back.',
-        { confirmLabel: 'Delete', destructive: true }
-    )
     const ready = rows.every(isReady)
 
     return (
@@ -265,11 +259,10 @@ export function ReviewEntries({
                 if (ready)
                     save.mutate(
                         { source: initial.source, rows },
-                        { onSuccess: () => onSaved(rows) }
+                        { onSuccess: onSaved }
                     )
             }}
         >
-            <ConfirmDialog />
             <fieldset disabled={save.isPending} className="min-w-0">
                 <ul className="space-y-2">
                     {rows.map((row, i) => (
@@ -290,12 +283,7 @@ export function ReviewEntries({
                                     )
                                 )
                             }
-                            onRemove={async () => {
-                                if (
-                                    initial.source === 'offline' &&
-                                    !(await confirm())
-                                )
-                                    return
+                            onRemove={() => {
                                 onDiscard(row)
                                 setRows(rows.filter((r) => r.id !== row.id))
                             }}

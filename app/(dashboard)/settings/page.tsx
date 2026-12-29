@@ -21,10 +21,7 @@ const PreferencesCard = () => {
     const settingsQuery = useGetSettings()
     const updateMutation = useUpdateSettings()
 
-    if (
-        (settingsQuery.isError || settingsQuery.isPaused) &&
-        !settingsQuery.data
-    )
+    if (settingsQuery.isError && !settingsQuery.data)
         return <LoadError label="settings" query={settingsQuery} />
     return (
         <Card>

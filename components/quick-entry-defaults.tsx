@@ -41,20 +41,11 @@ export function QuickEntryDefaults() {
     const isPending = updateSettingsMutation.isPending
     const settings = settingsQuery.data
 
-    if (
-        (settingsQuery.isError || settingsQuery.isPaused) &&
-        !settingsQuery.data
-    )
+    if (settingsQuery.isError && !settingsQuery.data)
         return <LoadError label="defaults" query={settingsQuery} />
-    if (
-        (accountsQuery.isError || accountsQuery.isPaused) &&
-        !accountsQuery.data
-    )
+    if (accountsQuery.isError && !accountsQuery.data)
         return <LoadError label="accounts" query={accountsQuery} />
-    if (
-        (categoriesQuery.isError || categoriesQuery.isPaused) &&
-        !categoriesQuery.data
-    )
+    if (categoriesQuery.isError && !categoriesQuery.data)
         return <LoadError label="categories" query={categoriesQuery} />
     return (
         <Card>

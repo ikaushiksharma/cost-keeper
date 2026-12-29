@@ -122,9 +122,7 @@ export function MerchantRules() {
             </CardHeader>
             <CardContent className="space-y-4">
                 {adding && <RuleForm onClose={() => setAdding(false)} />}
-                {(rules.isError || rules.isPaused) && (
-                    <LoadError label="rules" query={rules} />
-                )}
+                {rules.isError && <LoadError label="rules" query={rules} />}
                 {rules.data?.length === 0 && !adding && (
                     <EmptyState
                         icon={Store}

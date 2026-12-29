@@ -1,6 +1,7 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { monthRequest, planningRequest } from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
 import { and, eq, gte, lte, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -20,37 +21,6 @@ import { today } from '@/lib/days'
 import { transactionDay } from '@/lib/transaction-day'
 import { advance } from '@/lib/schedule-posting'
 
-const month = z.string().regex(/^20\d\d-(0[1-9]|1[012])$/)
-const amount = z.int().positive().max(2147483647)
-const id = z.string().min(1).max(128)
-const target = z.object({ id, revision: id })
-const input = z.discriminatedUnion('action', [
-    z.object({
-        action: z.literal('save'),
-        target: target.optional(),
-        name: z.string().trim().min(1).max(120),
-        amount: amount.or(z.int().negative().min(-2147483647)),
-        accountId: id,
-        categoryId: id,
-        due: z.iso.date(),
-        until: z.iso.date().nullable(),
-        frequency: z.int().min(1).max(365),
-        unit: z.enum(['day', 'week', 'month', 'year']),
-        automatic: z.boolean(),
-        subscription: z.boolean(),
-    }),
-    target.extend({
-        action: z.enum(['pause', 'resume', 'skip', 'delete', 'post']),
-        amount: amount.optional(),
-    }),
-    z.object({
-        action: z.literal('budget'),
-        month,
-        amount: amount.nullable(),
-        categoryId: id.nullable(),
-    }),
-    z.object({ action: z.literal('copy'), month, roll: z.boolean() }),
-])
 function previous(month: string) {
     return format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM')
 }
@@ -66,7 +36,7 @@ const app = new Hono()
         zValidator(
             'query',
             z.object({
-                month: month.optional(),
+                month: monthRequest.optional(),
                 accountId: z.string().optional(),
                 home: z.string().optional(),
             })
@@ -99,10 +69,11 @@ const app = new Hono()
             })
         }
     )
-    .post('/', zValidator('json', input), async (c) => {
+    .post('/', zValidator('json', planningRequest), async (c) => {
         const user = getAuth(c)?.userId
         if (!user) return c.json({ error: 'Unauthorized' }, 401)
         const body = c.req.valid('json')
+        const nextId = opIds(c)
         const conflict = () =>
             c.json({ error: 'This schedule changed. Refresh and retry.' }, 409)
         if (body.action === 'budget') {
@@ -188,7 +159,7 @@ const app = new Hono()
                 return c.json({ error: 'Invalid account or category.' }, 400)
             const values = {
                 ...fields,
-                revision: createId(),
+                revision: nextId(),
                 anchor: Number(fields.due.slice(-2)),
             }
             if (target) {
@@ -210,7 +181,7 @@ const app = new Hono()
             } else
                 await db.insert(schedules).values({
                     ...values,
-                    id: createId(),
+                    id: nextId(),
                     userId: user,
                     paused: false,
                 })
@@ -242,7 +213,7 @@ const app = new Hono()
                             .set({
                                 due,
                                 paused: body.action === 'pause',
-                                revision: createId(),
+                                revision: nextId(),
                             })
                             .where(where)
                             .returning()
@@ -263,7 +234,8 @@ const app = new Hono()
                     !(await advance(
                         rule,
                         [rule.due],
-                        body.action === 'skip' ? null : amount
+                        body.action === 'skip' ? null : amount,
+                        nextId
                     ))
                 )
                     return conflict()

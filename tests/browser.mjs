@@ -1,29 +1,11 @@
-// Render the real client components with local fixtures. No Clerk session,
-// server, database connection, or external HTTP traffic is required.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
-import { build } from 'esbuild'
-import { chromium } from 'playwright-core'
+import { browser, bundlePage, load, styles } from './page.mjs'
 
-const reportBundle = await build({
-    entryPoints: ['lib/reports.ts'],
-    bundle: true,
-    format: 'esm',
-    write: false,
-})
-const { report } = await import(
-    `data:text/javascript;base64,${Buffer.from(reportBundle.outputFiles[0].contents).toString('base64')}`
-)
-const bundle = await build({
-    stdin: {
-        loader: 'tsx',
-        resolveDir: process.cwd(),
-        contents: `
+const { report } = await load('lib/reports.ts')
+const bundle = await bundlePage(`
             import {createRoot} from 'react-dom/client'
             import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
             import {Toaster} from 'sonner'
-            import {OfflineIdentity} from './features/automation/offline'
             import {MerchantRules} from './features/automation/merchant-rules'
             import Reports from './app/(dashboard)/reports/page'
             import Accounts from './app/(dashboard)/accounts/page'
@@ -38,58 +20,11 @@ const bundle = await build({
             window.refresh=()=>client.invalidateQueries()
             createRoot(document.getElementById('root')).render(
                 <QueryClientProvider client={client}>
-                    <Toaster/><OfflineIdentity/>
+                    <Toaster/>
                     {location.pathname==='/'?<><QuickTransactionEntry/><DataGrid/><HomePlan/><DataCharts/><Recent/></>:location.pathname==='/rules'?<MerchantRules/>:location.pathname==='/accounts'?<Accounts/>:location.pathname==='/reports'?<Reports/>:location.pathname==='/planning'?<Planning/>:<Transactions/>}
                 </QueryClientProvider>
             )
-        `,
-    },
-    define: {
-        'process.env.NEXT_PUBLIC_APP_URL': JSON.stringify('http://localhost'),
-    },
-    plugins: [
-        {
-            name: 'test-router',
-            setup(plugin) {
-                plugin.onResolve(
-                    { filter: /^@clerk|^next\/(navigation|link)$/ },
-                    (args) => ({ namespace: 'mock', path: args.path })
-                )
-                plugin.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-                    resolveDir: process.cwd(),
-                    contents: `
-                        import {useSyncExternalStore} from 'react'
-                        // Like Next: useSearchParams follows replaceState.
-                        const listeners = new Set()
-                        const replace = history.replaceState.bind(history)
-                        history.replaceState = (...args) => { replace(...args); listeners.forEach((notify) => notify()) }
-                        const listen = (notify) => { listeners.add(notify); return () => listeners.delete(notify) }
-                        export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(listen, () => location.search))
-                        export const usePathname = () => location.pathname
-                        const router = {push(){}, replace(){}}
-                        export const useRouter = () => router
-                        export const useUser = () => ({isLoaded: true, user: {id: 'test'}})
-                        export default 'a'
-                    `,
-                }))
-            },
-        },
-    ],
-    jsx: 'automatic',
-    bundle: true,
-    write: false,
-})
-const styles = execFileSync(
-    'node_modules/.bin/tailwindcss',
-    ['-i', 'app/globals.css'],
-    { encoding: 'utf8' }
-)
-// Set BROWSER_PATH to test in another Chromium browser.
-const browser = await chromium.launch(
-    process.env.BROWSER_PATH
-        ? { executablePath: process.env.BROWSER_PATH }
-        : { channel: 'chrome' }
-)
+`)
 try {
     const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -110,16 +45,10 @@ try {
             amount: -129990,
         },
     ]
-    let rejectOffline = true
     let posted
     await page.route('**/*', (route) => {
         const request = route.request()
         const path = new URL(request.url()).pathname
-        if (path === '/capture.html')
-            return route.fulfill({
-                contentType: 'text/html',
-                body: readFileSync('public/capture.html'),
-            })
         if (request.resourceType() === 'document')
             return route.fulfill({
                 contentType: 'text/html',
@@ -158,11 +87,6 @@ try {
         }
         if (path === '/api/automation/confirm') {
             posted = request.postDataJSON()
-            if (posted.source === 'offline' && rejectOffline)
-                return route.fulfill({
-                    status: 409,
-                    json: { error: 'Retry this draft' },
-                })
             return route.fulfill({ json: { created: posted.rows.length } })
         }
         if (path === '/api/planning') {
@@ -590,35 +514,6 @@ try {
     console.log(
         'Merchant rules, question, receipt review and batch correction passed'
     )
-    await page.goto('http://localhost/capture.html')
-    await page.context().setOffline(true)
-    await page.getByLabel('Payee').fill('Offline tea')
-    await page.getByLabel('Amount ₹').fill('10.25')
-    await page.getByText('Save on device').click()
-    await page.getByText(/Draft saved/).waitFor()
-    await page.context().setOffline(false)
-    await render('/')
-    await page.getByText('Review drafts (1)').click()
-    await pick(panel, 'Account', 'Cash')
-    await pick(panel, 'Category', /Food/)
-    await panel.getByText('Save 1 entry').click()
-    await panel.getByText('Retry this draft').waitFor()
-    const firstId = posted.rows[0].id
-    rejectOffline = false
-    await panel.getByText('Save 1 entry').click()
-    await panel.waitFor({ state: 'hidden' })
-    assert.equal(posted.rows[0].amount, -10250)
-    assert.equal(posted.rows[0].id, firstId)
-    assert.equal(
-        await page.evaluate(
-            () =>
-                Object.keys(localStorage).filter((k) =>
-                    k.startsWith('ck-draft:')
-                ).length
-        ),
-        0
-    )
-    console.log('Offline entry, reconnect, failed submission and retry passed')
     assert.deepEqual(exceptions, [])
 } finally {
     await browser.close()

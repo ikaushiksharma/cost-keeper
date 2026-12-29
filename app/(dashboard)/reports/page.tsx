@@ -42,7 +42,7 @@ export default function ReportsPage() {
 
     const query = useReport({ month, annual: year ? '1' : '0', accountId })
     const { data } = query
-    const failed = query.isError || query.isPaused
+    const failed = query.isError
     const prior =
         data && (filters.compare && data.yearAgo ? data.yearAgo : data.previous)
     const against =

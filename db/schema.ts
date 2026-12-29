@@ -10,18 +10,8 @@ import {
     text,
     timestamp,
 } from 'drizzle-orm/pg-core'
-import { createInsertSchema } from 'drizzle-zod'
-import { z } from 'zod'
+import { accountTypes } from '../lib/account-types'
 
-export const accountTypes = [
-    'Bank',
-    'Savings',
-    'Cash',
-    'Credit card',
-    'Loan',
-    'Investment',
-    'Other',
-] as const
 export const accounts = pgTable('accounts', {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
@@ -36,8 +26,6 @@ export const accountsRelations = relations(accounts, ({ many }) => ({
     transactions: many(transactions),
 }))
 
-export const insertAccountSchema = createInsertSchema(accounts)
-
 export const categories = pgTable('categories', {
     icon: text('icon'),
     color: text('color'),
@@ -49,15 +37,6 @@ export const categories = pgTable('categories', {
 export const categoriesRelations = relations(categories, ({ many }) => ({
     transactions: many(transactions),
 }))
-
-export const insertCategorySchema = createInsertSchema(categories, {
-    icon: z.string().max(8).nullable().optional(),
-    color: z
-        .string()
-        .regex(/^#[a-f0-9]{6}$/i)
-        .nullable()
-        .optional(),
-})
 
 // Goals: periodic targets (save up, pay off, allowance) tracked over periods.
 export const goalKind = pgEnum('goal_kind', ['save', 'payoff', 'allowance'])
@@ -215,10 +194,6 @@ export const transactionsRelations = relations(transactions, ({ one }) => ({
     }),
 }))
 
-export const insertTransactionSchema = createInsertSchema(transactions, {
-    date: z.coerce.date<Date>(),
-})
-
 export const settings = pgTable('settings', {
     dateTimeMode: boolean('date_time_mode').default(false),
     userId: text('user_id').primaryKey(),
@@ -257,8 +232,6 @@ export const telegramUsers = pgTable('telegram_users', {
     ),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow(),
 })
-
-export const insertTelegramUserSchema = createInsertSchema(telegramUsers)
 
 export const schedules = pgTable(
     'schedules',
@@ -335,4 +308,17 @@ export const merchantRules = pgTable(
             .references(() => categories.id, { onDelete: 'cascade' }),
     },
     (t) => [index('merchant_rule_owner').on(t.userId)]
+)
+
+// Changes sent by a device that keeps working offline. Remembering them makes
+// it safe to send one again when the answer got lost.
+export const appliedOps = pgTable(
+    'applied_ops',
+    {
+        // '<user>:<change>'
+        id: text('id').primaryKey(),
+        done: boolean('done').notNull().default(false),
+        created: timestamp('created').notNull().defaultNow(),
+    },
+    (t) => [index('applied_op_created').on(t.created)]
 )

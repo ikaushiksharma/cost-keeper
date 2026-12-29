@@ -10,7 +10,7 @@ import { usePlan } from '@/features/planning/use-plan'
 
 export default function PlanningPage() {
     const query = usePlan()
-    const failed = query.isError || query.isPaused
+    const failed = query.isError
     if (!query.data)
         return failed ? (
             <LoadError query={query} label="financial plan" />

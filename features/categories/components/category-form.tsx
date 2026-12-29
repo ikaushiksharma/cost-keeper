@@ -14,14 +14,8 @@ import {
     FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { insertCategorySchema } from '@/db/schema'
+import { categoryRequest } from '@/lib/requests'
 import { cn } from '@/lib/utils'
-
-const formSchema = insertCategorySchema.pick({
-    icon: true,
-    color: true,
-    name: true,
-})
 
 // Mid-tone, so they stay visible on both the light and the dark theme.
 const COLORS = [
@@ -41,7 +35,7 @@ const ICONS = [
     ...['📱', '👕', '🐾', '👶', '🔧', '🧾', '📈', '🍻'],
 ]
 
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<typeof categoryRequest>
 
 type CategoryFormProps = {
     id?: string
@@ -59,7 +53,7 @@ export const CategoryForm = ({
     disabled,
 }: CategoryFormProps) => {
     const form = useForm<FormValues>({
-        resolver: zodResolver(formSchema),
+        resolver: zodResolver(categoryRequest),
         defaultValues,
     })
     const { name, icon, color } = form.watch()

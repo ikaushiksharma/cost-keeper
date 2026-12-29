@@ -3,7 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
 
+import { getState } from '@/features/offline/store'
 import { client } from '@/lib/hono'
+import { readSettings } from '@/lib/local/accounts'
+import { plainEntry } from '@/lib/plain-entry'
 import { money } from '@/lib/utils'
 
 type ResponseType = InferResponseType<
@@ -30,6 +33,17 @@ export const useQuickEntry = () => {
 
     const mutation = useMutation<ResponseType, Error, RequestType>({
         mutationFn: async (json) => {
+            const { book } = getState()
+            if (!navigator.onLine && book) {
+                const entry = plainEntry(json.message, {
+                    accounts: book.accounts.filter((a) => !a.archived),
+                    categories: book.categories,
+                    rules: book.merchantRules,
+                    ...readSettings(book),
+                })
+                if (!entry) throw Error('Include an amount, such as Chai 40.')
+                return { preview: [entry] }
+            }
             const response = await client.api.transactions['quick-entry'].$post(
                 { json }
             )

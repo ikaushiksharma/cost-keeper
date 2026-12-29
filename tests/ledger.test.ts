@@ -7,36 +7,8 @@ import {
     setSystemTime,
     test,
 } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { reviewCSV, initialMapping } from '../lib/csv-import'
-
-const pg = new PGlite()
-const db = drizzle(pg)
-// The production driver batches statements in one transaction. Exercise the
-// same SQL on an isolated in-memory Postgres database with no network access.
-mock.module('@/db/drizzle', () => ({
-    db: Object.assign(db, {
-        batch: async (queries: Promise<unknown>[]) => {
-            await pg.exec('begin')
-            try {
-                const results = []
-                for (const query of queries) results.push(await query)
-                await pg.exec('commit')
-                return results
-            } catch (error) {
-                await pg.exec('rollback')
-                throw error
-            }
-        },
-    }),
-}))
-mock.module('@hono/clerk-auth', () => ({
-    clerkMiddleware: () => async (_ctx: unknown, next: () => Promise<void>) =>
-        await next(),
-    getAuth: () => ({ userId: 'demo' }),
-}))
+import { migrate, pg } from './database'
 
 let generated: unknown
 let modelInput: unknown
@@ -59,13 +31,7 @@ const transactions = (await import('../app/api/[[...route]]/transactions'))
 const summary = (await import('../app/api/[[...route]]/summary')).default
 const goals = (await import('../app/api/[[...route]]/goals')).default
 
-beforeAll(async () => {
-    for (const file of readdirSync('drizzle')
-        .filter((f) => f.endsWith('.sql'))
-        .sort()) {
-        await pg.exec(readFileSync(`drizzle/${file}`, 'utf8'))
-    }
-}, 30000)
+beforeAll(migrate, 30000)
 beforeEach(async () => {
     setSystemTime(new Date('2028-02-12T10:00:00Z'))
     await pg.exec(`
@@ -76,9 +42,8 @@ beforeEach(async () => {
         insert into goals(id,user_id,name,kind,account_id) values ('save','demo','Saving','save','bank');
     `)
 })
-afterAll(async () => {
+afterAll(() => {
     setSystemTime()
-    await pg.close()
 })
 
 async function post(path: string, body: unknown) {
@@ -804,8 +769,8 @@ test('quick batches preview without writes, receipt extraction validates date an
     ).toBe(400)
 })
 
-test('offline retries cannot duplicate entries or mix another user’s accounts into a batch', async () => {
-    const body = { source: 'offline', rows: [draftItem] }
+test('retries cannot duplicate entries or mix another user’s accounts into a batch', async () => {
+    const body = { source: 'batch', rows: [draftItem] }
     expect(
         (
             await auto('confirm', {

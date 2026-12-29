@@ -1,6 +1,7 @@
 import { LoadError } from '@/components/load-error'
 import { Loader2 } from 'lucide-react'
 import type { z } from 'zod'
+import type { categoryRequest } from '@/lib/requests'
 
 import {
     Sheet,
@@ -9,7 +10,6 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
-import { insertCategorySchema } from '@/db/schema'
 import { useDeleteCategory } from '@/features/categories/api/use-delete-category'
 import { useEditCategory } from '@/features/categories/api/use-edit-category'
 import { useGetCategory } from '@/features/categories/api/use-get-category'
@@ -18,13 +18,7 @@ import { useConfirm } from '@/hooks/use-confirm'
 
 import { CategoryForm } from './category-form'
 
-const formSchema = insertCategorySchema.pick({
-    icon: true,
-    color: true,
-    name: true,
-})
-
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<typeof categoryRequest>
 
 export const EditCategorySheet = () => {
     const { isOpen, onClose, id } = useOpenCategory()
@@ -86,8 +80,7 @@ export const EditCategorySheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {(categoryQuery.isError || categoryQuery.isPaused) &&
-                    !categoryQuery.data ? (
+                    {categoryQuery.isError && !categoryQuery.data ? (
                         <LoadError label="category" query={categoryQuery} />
                     ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">

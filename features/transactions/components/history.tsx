@@ -72,9 +72,7 @@ export function History() {
                 <ExportMenu scope={query.scope} />
             </div>
             <ActiveFilters filters={filters} setFilters={setFilters} />
-            {(query.isError || query.isPaused) && (
-                <LoadError label="transactions" query={query} />
-            )}
+            {query.isError && <LoadError label="transactions" query={query} />}
             {query.isLoading && <TransactionRowsSkeleton />}
             {query.isSuccess &&
                 !rows.length &&

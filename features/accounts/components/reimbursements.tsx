@@ -121,7 +121,7 @@ export function Reimbursements({ className }: { className?: string }) {
             {task && (
                 <LedgerSheet task={task} onClose={() => setTask(undefined)} />
             )}
-            {(query.isError || query.isPaused) && (
+            {query.isError && (
                 <LoadError query={query} label="reimbursements" />
             )}
             {query.isLoading && <Skeleton className="h-24" />}

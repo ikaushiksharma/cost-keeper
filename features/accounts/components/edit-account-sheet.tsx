@@ -74,8 +74,7 @@ export const EditAccountSheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {(accountQuery.isError || accountQuery.isPaused) &&
-                    !accountQuery.data ? (
+                    {accountQuery.isError && !accountQuery.data ? (
                         <LoadError label="account" query={accountQuery} />
                     ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">

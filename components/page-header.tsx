@@ -1,9 +1,9 @@
 'use client'
 
-import { useUser } from '@clerk/nextjs'
 import { usePathname } from 'next/navigation'
 
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStore } from '@/features/offline/store'
 import { Filters } from './filters'
 
 const pages: Record<string, { title: string; description: string }> = {
@@ -46,12 +46,11 @@ const greeting = () => {
 }
 
 const OverviewTitle = () => {
-    const { user, isLoaded } = useUser()
+    const { person } = useStore()
 
-    if (!isLoaded) return <Skeleton className="h-8 w-64" />
+    if (!person) return <Skeleton className="h-8 w-64" />
 
-    const name = user?.firstName
-    return <>{name ? `${greeting()}, ${name}` : greeting()}</>
+    return <>{person.name ? `${greeting()}, ${person.name}` : greeting()}</>
 }
 
 export const PageHeader = () => {

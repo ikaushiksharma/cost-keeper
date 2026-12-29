@@ -22,10 +22,7 @@ const AccountsPage = () => {
 
     const isDisabled = accountsQuery.isLoading || deleteAccounts.isPending
 
-    if (
-        (accountsQuery.isError || accountsQuery.isPaused) &&
-        !accountsQuery.data
-    )
+    if (accountsQuery.isError && !accountsQuery.data)
         return <LoadError label="accounts" query={accountsQuery} />
     if (accountsQuery.isLoading) {
         return <ListCardSkeleton rows={5} />
@@ -46,7 +43,7 @@ const AccountsPage = () => {
                     </Button>
                 }
             >
-                {(accountsQuery.isError || accountsQuery.isPaused) && (
+                {accountsQuery.isError && (
                     <LoadError label="accounts" query={accountsQuery} />
                 )}
                 <DataTable

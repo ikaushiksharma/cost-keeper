@@ -1,12 +1,13 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { accountRequest, idsRequest } from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { today } from '@/lib/days'
 import { db } from '@/db/drizzle'
-import { accounts, insertAccountSchema } from '@/db/schema'
+import { accounts } from '@/db/schema'
 
 // Avoid cascading from a deleted account into a different ledger. The
 // predicate covers both ends of transfers and cross-account reimbursements.
@@ -94,16 +95,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            insertAccountSchema.pick({
-                name: true,
-                excludeFromHome: true,
-                opening: true,
-                type: true,
-                archived: true,
-            })
-        ),
+        zValidator('json', accountRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -115,7 +107,7 @@ const app = new Hono()
             const [data] = await db
                 .insert(accounts)
                 .values({
-                    id: createId(),
+                    id: opIds(ctx)(),
                     userId: auth.userId,
                     ...values,
                 })
@@ -126,12 +118,7 @@ const app = new Hono()
     .post(
         '/bulk-delete',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                ids: z.array(z.string()).min(1),
-            })
-        ),
+        zValidator('json', idsRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -166,16 +153,7 @@ const app = new Hono()
                 id: z.string().optional(),
             })
         ),
-        zValidator(
-            'json',
-            insertAccountSchema.pick({
-                name: true,
-                excludeFromHome: true,
-                opening: true,
-                type: true,
-                archived: true,
-            })
-        ),
+        zValidator('json', accountRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const { id } = ctx.req.valid('param')

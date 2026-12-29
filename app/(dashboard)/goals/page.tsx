@@ -116,7 +116,7 @@ const GoalsPage = () => {
                 </p>
             )}
 
-            {goalsQuery.isError || goalsQuery.isPaused ? (
+            {goalsQuery.isError ? (
                 <LoadError label="goals" query={goalsQuery} />
             ) : goalsQuery.isLoading ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -164,7 +164,7 @@ const GoalsPage = () => {
                 </div>
             )}
 
-            {allGoalsQuery.isError || allGoalsQuery.isPaused ? (
+            {allGoalsQuery.isError ? (
                 <LoadError label="goal history" query={allGoalsQuery} />
             ) : (
                 (allGoalsQuery.data?.length ?? 0) > 0 && (

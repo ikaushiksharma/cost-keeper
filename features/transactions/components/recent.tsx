@@ -28,9 +28,7 @@ export function Recent() {
                 </Button>
             }
         >
-            {(query.isError || query.isPaused) && (
-                <LoadError label="transactions" query={query} />
-            )}
+            {query.isError && <LoadError label="transactions" query={query} />}
             {rows?.length ? (
                 <div className="-mt-4">
                     <TransactionRows rows={rows} />

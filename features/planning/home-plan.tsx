@@ -19,7 +19,7 @@ export function HomePlan() {
     })
     const { data } = query
     if (!data) {
-        if (query.isError || query.isPaused)
+        if (query.isError)
             return <LoadError query={query} label="monthly outlook" />
         return <Skeleton className="h-72 rounded-lg" />
     }

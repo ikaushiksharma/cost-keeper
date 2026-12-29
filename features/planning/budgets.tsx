@@ -156,7 +156,7 @@ export function Budgets({
                 }
             >
                 {!rows ? (
-                    other.isError || other.isPaused ? (
+                    other.isError ? (
                         <LoadError label="budgets" query={other} />
                     ) : (
                         <Skeleton className="h-40" />

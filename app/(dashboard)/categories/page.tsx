@@ -21,10 +21,7 @@ const CategoriesPage = () => {
 
     const isDisabled = categoriesQuery.isLoading || deleteCategories.isPending
 
-    if (
-        (categoriesQuery.isError || categoriesQuery.isPaused) &&
-        !categoriesQuery.data
-    )
+    if (categoriesQuery.isError && !categoriesQuery.data)
         return <LoadError label="categories" query={categoriesQuery} />
     if (categoriesQuery.isLoading) {
         return <ListCardSkeleton rows={6} />
@@ -40,7 +37,7 @@ const CategoriesPage = () => {
                 </Button>
             }
         >
-            {(categoriesQuery.isError || categoriesQuery.isPaused) && (
+            {categoriesQuery.isError && (
                 <LoadError label="categories" query={categoriesQuery} />
             )}
             <DataTable

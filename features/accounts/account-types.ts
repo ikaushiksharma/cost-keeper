@@ -9,7 +9,7 @@ import {
     Wallet,
 } from 'lucide-react'
 
-import type { accountTypes } from '@/db/schema'
+import type { accountTypes } from '@/lib/account-types'
 
 export const ACCOUNT_ICONS: Record<(typeof accountTypes)[number], LucideIcon> =
     {

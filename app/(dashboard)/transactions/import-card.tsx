@@ -199,10 +199,10 @@ export function ImportCard({
                             New category
                         </Button>
                     </div>
-                    {(accounts.isError || accounts.isPaused) && (
+                    {accounts.isError && (
                         <LoadError label="accounts" query={accounts} />
                     )}
-                    {(categories.isError || categories.isPaused) && (
+                    {categories.isError && (
                         <LoadError label="categories" query={categories} />
                     )}
                     <p className="text-xs text-muted-foreground">
@@ -250,7 +250,7 @@ export function ImportCard({
                     {matches.isFetching && (
                         <p role="status">Checking for duplicates…</p>
                     )}
-                    {(matches.isError || matches.isPaused) && (
+                    {matches.isError && (
                         <LoadError
                             label="potential duplicates"
                             query={matches}

@@ -1,46 +1,17 @@
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import { ledgerRequest } from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
 import { and, eq, desc, isNull, sql, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import { db } from '@/db/drizzle'
 import {
     accounts,
     reimbursements as claims,
     transactions as t,
 } from '@/db/schema'
-import { today } from '@/lib/days'
 import { expense } from '@/lib/ledger'
 import { APP_TIME_ZONE } from '@/lib/goals'
-
-const id = z.string().min(1).max(128)
-const amount = z.int().positive().max(2147483647)
-const signed = z
-    .int()
-    .min(-2147483647)
-    .max(2147483647)
-    .refine((n) => n !== 0)
-const date = z.iso.date().refine((d) => d <= today())
-const actions = z.discriminatedUnion('action', [
-    z.object({ action: z.literal('transfer'), from: id, to: id, amount, date }),
-    z.object({
-        action: z.literal('adjust'),
-        account: id,
-        amount: signed,
-        reason: z.string().trim().min(1).max(150),
-        date,
-    }),
-    z.object({ action: z.literal('refund'), original: id, amount, date }),
-    z.object({
-        action: z.literal('track'),
-        original: id.optional(),
-        person: z.string().trim().min(1).max(100),
-        amount: signed,
-    }),
-    z.object({ action: z.literal('cancel'), id }),
-    z.object({ action: z.literal('settle'), id, account: id, date }),
-])
 
 const app = new Hono()
     .use('*', clerkMiddleware())
@@ -62,10 +33,11 @@ const app = new Hono()
             .orderBy(desc(claims.created))
         return c.json({ data })
     })
-    .post('/', zValidator('json', actions), async (c) => {
+    .post('/', zValidator('json', ledgerRequest), async (c) => {
         const user = getAuth(c)?.userId
         if (!user) return c.json({ error: 'Unauthorized' }, 401)
         const b = c.req.valid('json')
+        const nextId = opIds(c)
         const conflict = () =>
             c.json(
                 {
@@ -108,7 +80,7 @@ const app = new Hono()
                     return conflict()
             }
             await db.insert(claims).values({
-                id: createId(),
+                id: nextId(),
                 userId: user,
                 originalId: b.original,
                 amount: b.amount,
@@ -140,8 +112,8 @@ const app = new Hono()
                     400
                 )
             if (b.action === 'transfer') {
-                const from = createId(),
-                    to = createId()
+                const from = nextId(),
+                    to = nextId()
                 const base = { date, source: 'transfer', categoryId: sql`null` }
                 await db.insert(t).values([
                     {
@@ -163,7 +135,7 @@ const app = new Hono()
                 ])
             } else if (b.action === 'adjust') {
                 await db.insert(t).values({
-                    id: createId(),
+                    id: nextId(),
                     accountId: b.account,
                     amount: b.amount,
                     source: 'adjustment',
@@ -175,7 +147,7 @@ const app = new Hono()
                 // Claim an outstanding reimbursement and reserve its share of the
                 // original expense in the same statement as the credit. Concurrent
                 // returns recheck the remaining amount under the original row lock.
-                const entry = createId()
+                const entry = nextId()
                 const request =
                     b.action === 'refund'
                         ? sql`select null::text id,${b.original}::text original_id,${b.amount}::int amount,null::text person,null::text account_id`

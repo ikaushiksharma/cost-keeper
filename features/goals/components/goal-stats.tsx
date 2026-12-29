@@ -379,7 +379,7 @@ export const GoalsStats = ({ goals }: { goals: Goal[] }) => {
             .sort((a, b) => b.total - a.total)
     }, [rows, granularity, buckets, series])
 
-    if ((statsQuery.isError || statsQuery.isPaused) && !statsQuery.data)
+    if (statsQuery.isError && !statsQuery.data)
         return <LoadError label="statistics" query={statsQuery} />
     if (statsQuery.isLoading) return <StatsSkeleton />
 

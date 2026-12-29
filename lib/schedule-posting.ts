@@ -1,24 +1,26 @@
-import { createId } from '@paralleldrive/cuid2'
 import { and, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db/drizzle'
 import { schedules } from '@/db/schema'
 import { nextDue, occurrences, type Schedule } from './planning'
 import { today } from './days'
+import { rowIds } from './ops'
 
 // Advance the pointer and write the ledger together. Only one caller can
 // claim a revision, including a race between manual confirmation and cron.
 export async function advance(
     rule: Schedule,
     days: string[],
-    amount: number | null
+    amount: number | null,
+    nextId = rowIds()
 ) {
     const next = nextDue(rule, days[days.length - 1])
     const ended = !!rule.until && next > rule.until
+    const revision = nextId()
     const entries =
-        amount === null ? [] : days.map((day) => ({ id: createId(), day }))
+        amount === null ? [] : days.map((day) => ({ id: nextId(), day }))
     const result = await db.execute(sql`
  with claimed as (
- update schedules set revision=${createId()},due=${next},paused=${ended}
+ update schedules set revision=${revision},due=${next},paused=${ended}
  where id=${rule.id} and user_id=${rule.userId} and revision=${rule.revision} and not paused returning *
  ), inserted as (
  insert into transactions(id,date,amount,payee,account_id,category_id,source)

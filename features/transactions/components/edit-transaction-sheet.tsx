@@ -1,5 +1,6 @@
 import { LoadError } from '@/components/load-error'
 import type { z } from 'zod'
+import type { transactionRequest } from '@/lib/requests'
 
 import {
     Sheet,
@@ -8,7 +9,6 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
-import { insertTransactionSchema } from '@/db/schema'
 import { useCreateAccount } from '@/features/accounts/api/use-create-account'
 import { useGetAccounts } from '@/features/accounts/api/use-get-accounts'
 import { useCreateCategory } from '@/features/categories/api/use-create-category'
@@ -22,9 +22,7 @@ import { useConfirm } from '@/hooks/use-confirm'
 import { TransactionForm } from './transaction-form'
 import { Loader2 } from 'lucide-react'
 
-const formSchema = insertTransactionSchema.omit({ id: true })
-
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<typeof transactionRequest>
 
 export const EditTransactionSheet = () => {
     const { isOpen, onClose, id } = useOpenTransaction()
@@ -121,17 +119,14 @@ export const EditTransactionSheet = () => {
                         </SheetDescription>
                     </SheetHeader>
 
-                    {(transactionQuery.isError || transactionQuery.isPaused) &&
-                    !transactionQuery.data ? (
+                    {transactionQuery.isError && !transactionQuery.data ? (
                         <LoadError
                             label="transaction"
                             query={transactionQuery}
                         />
-                    ) : (accountQuery.isError || accountQuery.isPaused) &&
-                      !accountQuery.data ? (
+                    ) : accountQuery.isError && !accountQuery.data ? (
                         <LoadError label="account" query={accountQuery} />
-                    ) : (categoryQuery.isError || categoryQuery.isPaused) &&
-                      !categoryQuery.data ? (
+                    ) : categoryQuery.isError && !categoryQuery.data ? (
                         <LoadError label="category" query={categoryQuery} />
                     ) : isLoading ? (
                         <div className="absolute inset-0 flex items-center justify-center">

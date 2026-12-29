@@ -115,7 +115,7 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                 </DialogHeader>
 
                 <div className="min-h-24 max-h-[336px] overflow-y-auto overscroll-contain p-1">
-                    {incomeQuery.isError || incomeQuery.isPaused ? (
+                    {incomeQuery.isError ? (
                         <LoadError
                             query={incomeQuery}
                             label="last month’s income"
@@ -268,7 +268,6 @@ export const CopyIncomeDialog = ({ open, onOpenChange }: Props) => {
                             incomeQuery.isFetching ||
                             selected.size === 0 ||
                             incomeQuery.isError ||
-                            incomeQuery.isPaused ||
                             !available.length ||
                             copyIncome.isPending ||
                             isEmpty

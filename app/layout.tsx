@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import type { PropsWithChildren } from 'react'
-import { OfflineIdentity } from '@/features/automation/offline'
+import { OfflineSession } from '@/features/offline/offline-session'
 import { ClerkProvider } from '@clerk/nextjs'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import { QueryProviders } from '@/providers/query-provider'
@@ -43,8 +43,8 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                 >
                     <SerwistProvider
                         swUrl="/serwist/sw.js"
-                        cacheOnNavigation
-                        reloadOnOnline
+                        cacheOnNavigation={false}
+                        reloadOnOnline={false}
                     >
                         <QueryProviders>
                             <ThemeProvider
@@ -53,7 +53,7 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                                 enableSystem
                                 disableTransitionOnChange
                             >
-                                <OfflineIdentity />
+                                <OfflineSession />
                                 <SheetProvider />
                                 <Toaster richColors position="top-center" />
                                 {children}

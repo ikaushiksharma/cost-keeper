@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { categoryRequest } from '@/lib/requests'
 
 import {
     Sheet,
@@ -7,19 +8,12 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet'
-import { insertCategorySchema } from '@/db/schema'
 import { useCreateCategory } from '@/features/categories/api/use-create-category'
 import { useNewCategory } from '@/features/categories/hooks/use-new-category'
 
 import { CategoryForm } from './category-form'
 
-const formSchema = insertCategorySchema.pick({
-    icon: true,
-    color: true,
-    name: true,
-})
-
-type FormValues = z.infer<typeof formSchema>
+type FormValues = z.infer<typeof categoryRequest>
 
 export const NewCategorySheet = () => {
     const { isOpen, onClose } = useNewCategory()

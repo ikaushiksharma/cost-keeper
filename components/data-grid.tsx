@@ -32,7 +32,7 @@ export const DataGrid = () => {
     const elapsedDays = today.getDate() - 1
     const daysLeft = monthDays - elapsedDays
 
-    if ((summary.isError || summary.isPaused) && !summary.data)
+    if (summary.isError && !summary.data)
         return <LoadError label="your financial summary" query={summary} />
     if (isLoading) return <DataGridLoading />
 
@@ -43,7 +43,7 @@ export const DataGrid = () => {
 
     return (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-12">
-            {(summary.isError || summary.isPaused) && (
+            {summary.isError && (
                 <div className="col-span-2 lg:col-span-12">
                     <LoadError label="your financial summary" query={summary} />
                 </div>

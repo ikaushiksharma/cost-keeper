@@ -1,9 +1,16 @@
 import { flow, expense, income } from '@/lib/ledger'
 import { APP_TIME_ZONE } from '@/lib/goals'
-import { maxImportRows } from '@/lib/csv-import'
 import { clerkMiddleware, getAuth } from '@hono/clerk-auth'
+import {
+    copyIncomeRequest,
+    idsRequest,
+    importMatchesRequest,
+    importRequest,
+    transactionRequest,
+} from '@/lib/requests'
 import { zValidator } from '@hono/zod-validator'
-import { createId } from '@paralleldrive/cuid2'
+import { opIds } from '@/lib/op-ids'
+import { OP_HEADERS } from '@/lib/ops'
 import { endOfMonth, format, parseISO, startOfMonth, subMonths } from 'date-fns'
 import {
     and,
@@ -22,13 +29,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 
 import { db } from '@/db/drizzle'
-import {
-    accounts,
-    categories,
-    goals,
-    insertTransactionSchema,
-    transactions,
-} from '@/db/schema'
+import { accounts, categories, goals, transactions } from '@/db/schema'
 import { prepare, postEntries } from '@/lib/capture'
 import { ownsRows } from '@/lib/ownership'
 import { today } from '@/lib/days'
@@ -36,21 +37,9 @@ import { transactionDay } from '@/lib/transaction-day'
 
 const DEFAULT_PAGE_SIZE = 20
 
-// Goal links are only written by the goals API, which checks the goal belongs
-// to the user. Generic writes must not be able to attach rows to any goal.
-const writableTransactionSchema = insertTransactionSchema.omit({
-    linkedId: true,
-    returned: true,
-    source: true,
-    id: true,
-    goalId: true,
-    goalRole: true,
-})
-
 // A stable primary key makes retries and concurrent copies atomic without
 // conflating two distinct salary payments of the same amount.
-function incomeSource(userId: string) {
-    const month = today().slice(0, 7)
+function incomeSource(userId: string, month = today().slice(0, 7)) {
     const previous = subMonths(parseISO(`${month}-01`), 1)
     const copyId = sql<string>`'income_' || md5(${transactions.id} || ':' || ${month}::text)`
     const destination = sql<string>`to_char(${transactionDay} + interval '1 month', 'YYYY-MM-DD')`
@@ -61,7 +50,7 @@ function incomeSource(userId: string) {
         income,
         eq(accounts.archived, false)
     )
-    return { month, copyId, destination, filter }
+    return { copyId, destination, filter }
 }
 
 const app = new Hono()
@@ -259,24 +248,21 @@ const app = new Hono()
     .post(
         '/copy-income',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                ids: z.array(z.string().min(1)).min(1),
-                month: z.string().regex(/^\d{4}-\d{2}$/),
-            })
-        ),
+        zValidator('json', copyIncomeRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
             const { ids, month } = ctx.req.valid('json')
-            const source = incomeSource(auth.userId)
-            if (month !== source.month)
+            const thisMonth = today().slice(0, 7)
+            // One made offline may arrive after its month has ended.
+            const isQueued = !!ctx.req.header(OP_HEADERS.id)
+            if (isQueued ? month > thisMonth : month !== thisMonth)
                 return ctx.json(
                     { error: 'The month changed. Reopen the dialog.' },
                     409
                 )
 
+            const source = incomeSource(auth.userId, month)
             // Copy from the ledger itself, including uncategorized historical rows.
             // PostgreSQL clamps the date to month end before converting back to UTC.
             const result = await db.execute(sql`
@@ -341,7 +327,7 @@ const app = new Hono()
     .post(
         '/',
         clerkMiddleware(),
-        zValidator('json', writableTransactionSchema),
+        zValidator('json', transactionRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -378,7 +364,7 @@ const app = new Hono()
             const [data] = await db
                 .insert(transactions)
                 .values({
-                    id: createId(),
+                    id: opIds(ctx)(),
                     ...values,
                     source: 'manual',
                     payee,
@@ -391,13 +377,7 @@ const app = new Hono()
     .post(
         '/import-matches',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                accountId: z.string().min(1),
-                days: z.array(z.iso.date()).min(1).max(maxImportRows),
-            })
-        ),
+        zValidator('json', importMatchesRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
@@ -424,10 +404,7 @@ const app = new Hono()
     .post(
         '/bulk-create',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.array(writableTransactionSchema).min(1).max(maxImportRows)
-        ),
+        zValidator('json', importRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -454,11 +431,12 @@ const app = new Hono()
                 )
             }
 
+            const nextId = opIds(ctx)
             const data = await db
                 .insert(transactions)
                 .values(
                     values.map((value) => ({
-                        id: createId(),
+                        id: nextId(),
                         ...value,
                         source: 'csv',
                     }))
@@ -471,12 +449,7 @@ const app = new Hono()
     .post(
         '/bulk-delete',
         clerkMiddleware(),
-        zValidator(
-            'json',
-            z.object({
-                ids: z.array(z.string()),
-            })
-        ),
+        zValidator('json', idsRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const values = ctx.req.valid('json')
@@ -526,7 +499,7 @@ const app = new Hono()
                 id: z.string().optional(),
             })
         ),
-        zValidator('json', writableTransactionSchema),
+        zValidator('json', transactionRequest),
         async (ctx) => {
             const auth = getAuth(ctx)
             const { id } = ctx.req.valid('param')

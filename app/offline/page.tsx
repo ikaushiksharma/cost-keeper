@@ -14,14 +14,14 @@ const OfflinePage = () => {
                     You&apos;re offline
                 </h1>
                 <p className="mt-2 text-muted-foreground">
-                    CostKeeper needs a connection to load your data. Check your
-                    network and try again.
+                    This page isn’t on your device. Your overview and everything
+                    in it should be.
                 </p>
                 <a
-                    href="/capture.html"
+                    href="/"
                     className="mt-6 inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
-                    Record offline
+                    Open the overview
                 </a>
             </div>
         </div>

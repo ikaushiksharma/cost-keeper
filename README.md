@@ -57,10 +57,27 @@ GEMINI_API_KEY=                      # natural-language transaction parsing
 | `bun run lint`       | Biome lint only                                  |
 | `bun run format:fix` | Biome format only, writing fixes                 |
 | `bun run test`       | Financial, Telegram and in-memory database tests |
-| `bun run test:browser` | Browser checks using installed Google Chrome and local HTTP fixtures |
+| `bun run test:browser` | Browser checks, including offline, using installed Google Chrome and local HTTP fixtures |
 | `bun run db:generate`| Generate Drizzle migrations                      |
 | `bun run db:migrate` | Apply Drizzle migrations                         |
 | `bun run db:studio`  | Open Drizzle Studio                              |
+
+## Offline
+
+After one visit with internet, every page opens and works without it.
+
+- The screens call the normal API. `lib/hono.ts` answers from a copy of the
+  data on the device when it can, using the pure functions in `lib/local`.
+- A change is stored as the API request it is, shown at once, and sent to the
+  same endpoint when there is internet. The server remembers which changes it
+  has applied, so sending one twice is harmless.
+- `POST /api/sync` returns only the parts of the data that changed.
+- When two devices edit the same thing, the last edit to arrive wins. A change
+  the server refuses is shown with a choice to try again or discard it.
+- Reading receipts, asking questions and linking Telegram need internet.
+
+`tests/local.test.ts` checks that the device and the server give the same
+answers. Change both when you change what an endpoint does.
 
 ## Importing transactions
 
