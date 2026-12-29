@@ -106,20 +106,25 @@ self.addEventListener('activate', (event) => {
     )
 })
 
+async function keepAllPages() {
+    const cache = await caches.open(PAGE_CACHE)
+    await Promise.all(
+        PAGES.map(async (page) => {
+            if (await cache.match(page, { ignoreVary: true })) return
+            const response = await fetch(page).catch(() => null)
+            if (response?.ok && !response.redirected)
+                await cache.put(page, response)
+        })
+    )
+}
+
+// A new version has its pages before those of the old one are deleted, so there
+// is always one that opens offline.
+self.addEventListener('install', (event) => {
+    event.waitUntil(keepAllPages())
+})
+
 // Sent once someone is signed in, because the pages can't be fetched before.
 self.addEventListener('message', (event) => {
-    if (event.data !== WARM_UP) return
-    event.waitUntil(
-        (async () => {
-            const cache = await caches.open(PAGE_CACHE)
-            await Promise.all(
-                PAGES.map(async (page) => {
-                    if (await cache.match(page, { ignoreVary: true })) return
-                    const response = await fetch(page).catch(() => null)
-                    if (response?.ok && !response.redirected)
-                        await cache.put(page, response)
-                })
-            )
-        })()
-    )
+    if (event.data === WARM_UP) event.waitUntil(keepAllPages())
 })
