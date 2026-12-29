@@ -4,7 +4,7 @@ Apply Drizzle migration 0010 after 0009 before enabling this version. It adds ac
 
 ## Balances
 
-Set the opening balance to the amount immediately before the first recorded transaction. Enter debt as a negative balance. Current balance adds all recorded movements through today in India, excluding goal target markers. Use a signed adjustment with a reason to reconcile a statement. Archiving hides the account from new entry lists. It preserves history, reports and active schedules. Pause schedules separately when closing an account.
+Set the opening balance to the amount immediately before the first recorded transaction. Enter debt as a negative balance. Current balance adds all recorded movements through today in India, excluding goal target markers. Use a signed adjustment with a reason to reconcile a statement. Archiving hides the account from new entry lists and leaves it out of the combined balance. It preserves history, reports and active schedules. Pause schedules separately when closing an account.
 
 Transfers create two linked entries in a single operation. Removing either side removes both. The app blocks account deletion when linked payments span accounts. These operations only change the CostKeeper ledger.
 

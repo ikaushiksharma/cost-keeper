@@ -145,7 +145,7 @@ export const AccountForm = ({
                             render={({ field }) => (
                                 <SwitchRow
                                     label="Archive"
-                                    hint="Hides it when you add entries. Its history and recurring payments carry on."
+                                    hint="Leaves it out of new entries and your combined balance. Its history and recurring payments carry on."
                                     disabled={disabled}
                                     checked={field.value ?? false}
                                     onChange={field.onChange}

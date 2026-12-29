@@ -20,8 +20,10 @@ export function BalanceCard({
     className?: string
 }) {
     const [task, setTask] = useState<LedgerTask>()
+    // An archived account is history, not money you have or owe today.
+    const open = accounts.filter((account) => !account.archived)
     const sum = (pick: (balance: number) => number) =>
-        accounts.reduce((total, a) => total + pick(a.balance), 0)
+        open.reduce((total, a) => total + pick(a.balance), 0)
     const have = sum((balance) => Math.max(0, balance))
     const owe = -sum((balance) => Math.min(0, balance))
 
@@ -52,7 +54,7 @@ export function BalanceCard({
             <div className="flex flex-wrap gap-2">
                 <Button
                     size="sm"
-                    disabled={accounts.length < 2}
+                    disabled={open.length < 2}
                     onClick={() => setTask({ type: 'transfer' })}
                 >
                     <ArrowLeftRight className="size-4" /> Transfer
@@ -60,7 +62,7 @@ export function BalanceCard({
                 <Button
                     size="sm"
                     variant="outline"
-                    disabled={!accounts.length}
+                    disabled={!open.length}
                     onClick={() => setTask({ type: 'adjust' })}
                 >
                     <Scale className="size-4" /> Adjust balance

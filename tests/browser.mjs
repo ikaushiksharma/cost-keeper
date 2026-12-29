@@ -173,6 +173,14 @@ try {
                     balance: 30000,
                     opening: 20000,
                 },
+                {
+                    id: 'c',
+                    name: 'Old account',
+                    type: 'Bank',
+                    balance: -900000,
+                    opening: 0,
+                    archived: true,
+                },
             ])
         if (path === '/api/ledger') {
             if (request.method() === 'POST') {
@@ -433,6 +441,8 @@ try {
     await render('/accounts')
     console.log('Accounts rendered')
     await page.getByText('Combined balance', { exact: false }).waitFor()
+    await page.getByText('Old account').first().waitFor()
+    assert.equal(await page.getByText('and owe').count(), 0)
     await page.getByText('Transfer', { exact: true }).click()
     const panel = page.getByRole('dialog')
     await pick(panel, 'From', /Cash/)
