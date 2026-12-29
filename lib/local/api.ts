@@ -58,8 +58,6 @@ const reads: Record<string, Read> = {
     'GET /automation/rules': (book) => data(accounts.readRules(book)),
     'GET /transactions': (book, _, query) =>
         transactions.readTransactions(book, query),
-    'GET /transactions/last-month-income': (book) =>
-        data(capture.readLastMonthIncome(book)),
     'GET /transactions/:id': (book, [id]) =>
         data(transactions.readTransaction(book, id)),
     'POST /transactions/import-matches': (book, _, __, body) =>
@@ -176,6 +174,8 @@ export function findRead(method: string, path: string) {
 }
 
 export const canWrite = (method: string, path: string) =>
+    // Older devices may still have copies to replay, but never queue new ones.
+    `${method} ${path}` !== 'POST /transactions/copy-income' &&
     !!find(writes, method, path)
 
 // The book with a change made, and what the API would answer. Throws Refused

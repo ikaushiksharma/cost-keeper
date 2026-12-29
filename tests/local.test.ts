@@ -7,8 +7,8 @@ import {
     test,
 } from 'bun:test'
 
-import { applyOp, findRead } from '../lib/local/api'
-import { type Book, toBook } from '../lib/local/book'
+import { applyOp, canWrite, findRead } from '../lib/local/api'
+import { type Book, dayFor, toBook } from '../lib/local/book'
 import { Refused } from '../lib/local/change'
 import type { Chunk, Op, SyncReply } from '../lib/ops'
 import { migrate, pg } from './database'
@@ -88,6 +88,16 @@ const request = (
         })
     )
 
+test('income copies can only be replayed from the offline queue', async () => {
+    const path = '/transactions/copy-income'
+    expect(canWrite('POST', path)).toBe(false)
+    const response = await request('POST', path, {
+        ids: ['pay1'],
+        month: '2028-02',
+    })
+    expect(response.status).toBe(410)
+})
+
 async function pull(known: Record<string, string> = {}): Promise<SyncReply> {
     const response = await request('POST', '/sync', { known })
     expect(response.status).toBe(200)
@@ -128,7 +138,6 @@ const ORDERED = [
     '/transactions?sort=smallest&limit=100',
     '/transactions?sort=payee&limit=100',
     '/transactions?from=2028-02-01&to=2028-02-12&home=1',
-    '/transactions/last-month-income',
     '/goals?status=all',
     '/goals/stats',
     '/automation/rules',
@@ -367,14 +376,12 @@ const CHANGES: Record<string, Op[]> = {
         }),
     ],
     'import a file': [post('/transactions/bulk-create', [entry, entry])],
-    'copy income': [
+    'replay queued income copies': [
         post('/transactions/copy-income', {
             ids: ['pay1', 'gone', 'late'],
             month: '2028-02',
         }),
         post('/transactions/copy-income', { ids: ['pay1'], month: '2028-02' }),
-        // Made at the end of last month, sent now.
-        post('/transactions/copy-income', { ids: ['old'], month: '2028-01' }),
     ],
     transfer: [
         post('/ledger', {
@@ -584,6 +591,42 @@ function attempt(book: Book, change: Op) {
 
 const send = (change: Op) =>
     request(change.method as 'POST', change.path, change.body, change)
+
+test('invalid income copy months are refused on the device and server', async () => {
+    const book = await download()
+    for (const month of ['2028-00', '2027-13']) {
+        const change = post('/transactions/copy-income', {
+            ids: ['pay1'],
+            month,
+        })
+        expect(attempt(book, change).status).toBe(400)
+        expect((await send(change)).status).toBe(400)
+    }
+})
+
+test('a February income copy synced twice in March posts once on leap day', async () => {
+    const change = post('/transactions/copy-income', {
+        ids: ['pay1'],
+        month: '2028-02',
+    })
+    setSystemTime(new Date('2028-03-01T10:00:00Z'))
+    let book = await download()
+    for (let i = 0; i < 2; i++) {
+        book = applyOp(book, change).book
+        expect((await send(change)).status).toBe(200)
+        for (const ledger of [book, await download()]) {
+            const copies = ledger.transactions.filter(
+                (row) => row.source === 'copy'
+            )
+            expect(copies).toHaveLength(1)
+            expect(dayFor(copies[0])).toBe('2028-02-29')
+            expect(copies[0]).toMatchObject({
+                amount: 900000,
+                payee: 'Employer',
+            })
+        }
+    }
+})
 
 for (const [name, changes] of Object.entries(CHANGES))
     test(`the device and the server agree: ${name}`, async () => {

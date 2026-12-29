@@ -70,7 +70,7 @@ export const importMatchesRequest = z.object({
 
 export const copyIncomeRequest = z.object({
     ids: z.array(z.string().min(1)).min(1),
-    month: z.string().regex(/^\d{4}-\d{2}$/),
+    month,
 })
 
 export const ruleRequest = z.object({

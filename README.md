@@ -98,7 +98,7 @@ The Checks workflow runs on pull requests and pushes to main. Run
 `bun run check`, `bun run typecheck`, `bun run test`, `bun run build` and
 `bun run test:browser` locally to repeat it. Database tests apply the SQL
 migrations to a disposable PGlite instance. Browser tests exercise the
-dashboard, transaction selection, income copying and CSV import with
+dashboard, transaction selection, scheduling and CSV import with
 mocked responses. Neither suite requires a live account or database. They use
 Chrome; set `BROWSER_PATH` to run them in another Chromium browser.
 

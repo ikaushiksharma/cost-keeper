@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus, Repeat } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { ParseResult } from 'papaparse'
@@ -8,7 +8,6 @@ import { maxImportRows } from '@/lib/csv-import'
 import { ListCard } from '@/components/list-card'
 import { Button } from '@/components/ui/button'
 import { useBulkCreateTransactions } from '@/features/transactions/api/use-bulk-create-transactions'
-import { CopyIncomeDialog } from '@/features/transactions/components/copy-income-dialog'
 import { useNewTransaction } from '@/features/transactions/hooks/use-new-transaction'
 
 import { History } from '@/features/transactions/components/history'
@@ -24,7 +23,6 @@ enum VARIANTS {
 const TransactionsPage = () => {
     const [variant, setVariant] = useState<VARIANTS>(VARIANTS.LIST)
     const [importResults, setImportResults] = useState<string[][]>([])
-    const [copyIncomeOpen, setCopyIncomeOpen] = useState(false)
     const newTransaction = useNewTransaction()
     const createTransactions = useBulkCreateTransactions()
     const onUpload = (results: ParseResult<string[]>) => {
@@ -77,43 +75,19 @@ const TransactionsPage = () => {
         )
     }
     return (
-        <>
-            <CopyIncomeDialog
-                open={copyIncomeOpen}
-                onOpenChange={setCopyIncomeOpen}
-            />
-            <ListCard
-                title="All transactions"
-                actions={
-                    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-                        <UploadButton onUpload={onUpload} />
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setCopyIncomeOpen(true)}
-                        >
-                            <Repeat className="size-4" />
-                            <span>
-                                Copy{' '}
-                                <span className="max-sm:sr-only">
-                                    last month&apos;s{' '}
-                                </span>
-                                income
-                            </span>
-                        </Button>
-                        <Button
-                            size="sm"
-                            className="col-span-2"
-                            onClick={newTransaction.onOpen}
-                        >
-                            <Plus className="size-4" /> Add transaction
-                        </Button>
-                    </div>
-                }
-            >
-                <History />
-            </ListCard>
-        </>
+        <ListCard
+            title="All transactions"
+            actions={
+                <>
+                    <UploadButton onUpload={onUpload} />
+                    <Button size="sm" onClick={newTransaction.onOpen}>
+                        <Plus className="size-4" /> Add transaction
+                    </Button>
+                </>
+            }
+        >
+            <History />
+        </ListCard>
     )
 }
 

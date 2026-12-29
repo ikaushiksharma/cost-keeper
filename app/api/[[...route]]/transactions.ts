@@ -39,7 +39,7 @@ const DEFAULT_PAGE_SIZE = 20
 
 // A stable primary key makes retries and concurrent copies atomic without
 // conflating two distinct salary payments of the same amount.
-function incomeSource(userId: string, month = today().slice(0, 7)) {
+function incomeSource(userId: string, month: string) {
     const previous = subMonths(parseISO(`${month}-01`), 1)
     const copyId = sql<string>`'income_' || md5(${transactions.id} || ':' || ${month}::text)`
     const destination = sql<string>`to_char(${transactionDay} + interval '1 month', 'YYYY-MM-DD')`
@@ -201,80 +201,6 @@ const app = new Hono()
                 nextOffset: hasMore ? pageOffset + pageSize : null,
                 hasMore,
             })
-        }
-    )
-    .get('/last-month-income', clerkMiddleware(), async (ctx) => {
-        const auth = getAuth(ctx)
-
-        if (!auth?.userId) {
-            return ctx.json({ error: 'Unauthorized.' }, 401)
-        }
-
-        const { copyId, destination, filter } = incomeSource(auth.userId)
-        const data = await db
-            .select({
-                id: transactions.id,
-                date: sql<string>`to_char(${transactionDay}, 'YYYY-MM-DD')`,
-                destination,
-                copied: sql<boolean>`exists (select 1 from transactions as previous_copy where previous_copy.id = ${copyId})`,
-                // Old copies and manual entries lack a source ID. Flag matches
-                // for review, but allow two legitimate payments to coexist.
-                possibleMatch: sql<boolean>`exists (
-                    select 1 from transactions as candidate
-                    where candidate.account_id = ${transactions.accountId}
-                    and candidate.amount = ${transactions.amount}
-                    and candidate.payee is not distinct from ${transactions.payee}
-                    and candidate.goal_id is null and candidate.source not in ('transfer','refund','reimbursement','adjustment','goal-offset')
-                    and (candidate.date at time zone 'UTC' at time zone ${APP_TIME_ZONE})::date = ${destination}::date
-                )`,
-                linkedId: transactions.linkedId,
-                returned: transactions.returned,
-                source: transactions.source,
-                icon: categories.icon,
-                color: categories.color,
-                category: categories.name,
-                payee: transactions.payee,
-                amount: transactions.amount,
-                account: accounts.name,
-            })
-            .from(transactions)
-            .innerJoin(accounts, eq(transactions.accountId, accounts.id))
-            .leftJoin(categories, eq(transactions.categoryId, categories.id))
-            .where(filter)
-            .orderBy(desc(transactions.date))
-
-        return ctx.json({ data })
-    })
-    .post(
-        '/copy-income',
-        clerkMiddleware(),
-        zValidator('json', copyIncomeRequest),
-        async (ctx) => {
-            const auth = getAuth(ctx)
-            if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
-            const { ids, month } = ctx.req.valid('json')
-            const thisMonth = today().slice(0, 7)
-            // One made offline may arrive after its month has ended.
-            const isQueued = !!ctx.req.header(OP_HEADERS.id)
-            if (isQueued ? month > thisMonth : month !== thisMonth)
-                return ctx.json(
-                    { error: 'The month changed. Reopen the dialog.' },
-                    409
-                )
-
-            const source = incomeSource(auth.userId, month)
-            // Copy from the ledger itself, including uncategorized historical rows.
-            // PostgreSQL clamps the date to month end before converting back to UTC.
-            const result = await db.execute(sql`
-            insert into transactions (id, date, account_id, category_id, amount, payee, notes,source)
-            select ${source.copyId}, (${source.destination}::date::timestamp at time zone ${APP_TIME_ZONE}) at time zone 'UTC',
-                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes},'copy'
-            from ${transactions}
-            inner join ${accounts} on ${transactions.accountId} = ${accounts.id}
-            where ${and(source.filter, inArray(transactions.id, ids))}
-            on conflict (id) do nothing returning id
-        `)
-            return ctx.json({ created: result.rows.length })
         }
     )
     .get(
@@ -673,4 +599,35 @@ const app = new Hono()
             })
         }
     )
+
+// Replay pending v2.0 changes without exposing this route in the typed client.
+app.post(
+    '/copy-income',
+    clerkMiddleware(),
+    zValidator('json', copyIncomeRequest),
+    async (ctx) => {
+        const auth = getAuth(ctx)
+        if (!auth?.userId) return ctx.json({ error: 'Unauthorized.' }, 401)
+        const { ids, month } = ctx.req.valid('json')
+        if (!ctx.req.header(OP_HEADERS.id))
+            return ctx.json({ error: 'Copy income has been retired.' }, 410)
+        if (month > today().slice(0, 7))
+            return ctx.json({ error: 'Cannot copy into a future month.' }, 409)
+
+        const source = incomeSource(auth.userId, month)
+        // Copy from the ledger itself, including uncategorized historical rows.
+        // PostgreSQL clamps the date to month end before converting back to UTC.
+        const result = await db.execute(sql`
+            insert into transactions (id, date, account_id, category_id, amount, payee, notes,source)
+            select ${source.copyId}, (${source.destination}::date::timestamp at time zone ${APP_TIME_ZONE}) at time zone 'UTC',
+                ${transactions.accountId}, ${transactions.categoryId}, ${transactions.amount}, ${transactions.payee}, ${transactions.notes},'copy'
+            from ${transactions}
+            inner join ${accounts} on ${transactions.accountId} = ${accounts.id}
+            where ${and(source.filter, inArray(transactions.id, ids))}
+            on conflict (id) do nothing returning id
+        `)
+        return ctx.json({ created: result.rows.length })
+    }
+)
+
 export default app

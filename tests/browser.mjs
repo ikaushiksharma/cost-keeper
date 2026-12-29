@@ -34,7 +34,6 @@ try {
     page.setDefaultTimeout(10000)
     let failSummary = true
     let failImport = true
-    let copied = false
     const records = [
         {
             id: 'a',
@@ -223,20 +222,6 @@ try {
                   })
                 : reply(posted)
         }
-        if (path.endsWith('/last-month-income'))
-            return reply([
-                {
-                    ...records[0],
-                    amount: 120000,
-                    destination: '2028-02-29',
-                    copied,
-                },
-            ])
-        if (path.endsWith('/copy-income')) {
-            posted = request.postDataJSON()
-            copied = true
-            return route.fulfill({ json: { created: 1 } })
-        }
         return route.abort()
     })
     async function render(path) {
@@ -302,24 +287,17 @@ try {
     assert.equal(new URL(page.url()).searchParams.get('q'), 'New')
     console.log('Selection remains on its original ID and resets on search')
 
-    const copyIncome = page.getByRole('button', {
-        name: "Copy last month's income",
-    })
-    await copyIncome.click()
-    await page.getByRole('button', { name: 'Copy 1 transaction' }).click()
-    await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    assert.deepEqual(posted, { ids: ['b'], month: '2028-02' })
-    await copyIncome.click()
-    await page.getByText('All copied', { exact: false }).waitFor()
     assert.equal(
-        await page
-            .getByRole('button', { name: 'Copy transactions' })
-            .isDisabled(),
-        true
+        await page.getByRole('button', { name: /copy.*income/i }).count(),
+        0
     )
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    console.log('Previously copied rows are disabled')
-
+    for (const width of [320, 1280, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page
+            .getByRole('button', { name: 'Add transaction', exact: true })
+            .waitFor()
+        assert.equal(await overflow(), 0)
+    }
     const chooser = page.waitForEvent('filechooser')
     await page.getByText('Import CSV').click()
     await (await chooser).setFiles({

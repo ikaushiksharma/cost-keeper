@@ -94,36 +94,6 @@ test('deleting a goal removes bookkeeping but preserves real payments', async ()
     ).toEqual([{ id: 'real', goal_id: null, goal_role: null }])
 })
 
-test('concurrent copies are unique by source, clamp to leap day and retain distinct identical incomes', async () => {
-    await pg.exec(`insert into transactions(id,date,account_id,amount) values
-        ('a','2028-01-31','bank',1500),('b','2028-01-31','bank',1500),
-        ('out','2028-01-15','bank',-300),('elsewhere','2028-01-10','other',700)`)
-    const copy = () =>
-        post('/copy-income', {
-            ids: ['a', 'a', 'b', 'out', 'elsewhere'],
-            month: '2028-02',
-        })
-    const results = await Promise.all([copy(), copy()])
-    expect(results.map((r) => r.status)).toEqual([200, 200])
-    expect(
-        (await Promise.all(results.map((r) => r.json())))
-            .map((r) => r.created)
-            .sort()
-    ).toEqual([0, 2])
-    const list = await (await transactions.request('/last-month-income')).json()
-    expect(list.data.map((t) => [t.destination, t.copied])).toEqual([
-        ['2028-02-29', true],
-        ['2028-02-29', true],
-    ])
-    const ledger = await (
-        await transactions.request('/?from=2028-02-29&to=2028-02-29')
-    ).json()
-    expect(ledger.data.map((t) => t.amount)).toEqual([1500, 1500])
-    expect(
-        (await post('/copy-income', { ids: ['a'], month: '2028-01' })).status
-    ).toBe(409)
-})
-
 test('CSV rows round-trip through bulk create and the existing-entry check', async () => {
     const file = [
         ['date', 'category', 'payee', 'debit', 'credit'],
@@ -152,38 +122,6 @@ test('CSV rows round-trip through bulk create and the existing-entry check', asy
         (await post('/bulk-create', [{ ...values[0], categoryId: undefined }]))
             .status
     ).toBe(400)
-})
-
-test('manual or legacy income on the same day is flagged for review without being marked copied', async () => {
-    await pg.exec(`insert into transactions(id,date,account_id,amount,payee) values
-        ('jan','2028-01-10','bank',900,'Salary'),
-        ('feb','2028-02-09 18:30','bank',900,'Salary')`)
-    const { data } = await (
-        await transactions.request('/last-month-income')
-    ).json()
-    expect(data[0]).toMatchObject({
-        id: 'jan',
-        possibleMatch: true,
-        copied: false,
-    })
-})
-
-test('income copying crosses a year boundary using the app calendar', async () => {
-    setSystemTime(new Date('2027-12-31T18:30:00Z'))
-    await pg.exec(
-        "insert into transactions(id,date,account_id,amount) values ('dec','2027-12-01','bank',1000)"
-    )
-    const { data } = await (
-        await transactions.request('/last-month-income')
-    ).json()
-    expect(data[0].destination).toBe('2028-01-01')
-    expect(
-        (
-            await (
-                await post('/copy-income', { ids: ['dec'], month: '2028-01' })
-            ).json()
-        ).created
-    ).toBe(1)
 })
 
 test('history searches before paging and totals the full filtered day', async () => {
@@ -258,6 +196,29 @@ test('safe-to-spend reserves payments and counts goal contributions exactly once
     expect(after.reserved).toBe(0)
     expect(after.forecast).toBe(first.forecast)
 })
+test('a new income schedule leaves previously copied payments in history', async () => {
+    await pg.exec(
+        "insert into transactions(id,date,account_id,amount,source) values ('jan','2028-01-02','bank',9000,'copy')"
+    )
+    const salary = {
+        ...rent,
+        name: 'Salary',
+        amount: 10000,
+        automatic: true,
+        due: '2028-02-02',
+    }
+    expect((await submit(salary)).status).toBe(200)
+    expect(await postDue()).toBe(1)
+    expect((await totals()).incomeAmount).toBe(10000)
+    const history = await transactions.request(
+        '/?from=2028-01-01&to=2028-02-03&kind=income'
+    )
+    expect((await history.json()).data).toMatchObject([
+        { source: 'recurring', amount: 10000 },
+        { id: 'jan', source: 'copy', amount: 9000 },
+    ])
+})
+
 test('automatic month-end posts catch up once and stop at the inclusive end date', async () => {
     expect(
         (await cron(new Request('http://localhost/api/cron/recurring'))).status
@@ -632,7 +593,7 @@ test('standalone IOUs settle in either direction and never count as income', asy
     expect((await totals()).expensesAmount).toBe(-3500)
     expect((await balances()).bank).toBe(-3500)
 })
-test('refund-only periods report a credit and exclude it from copy income and spend days', async () => {
+test('refund-only periods report a credit and exclude it from income and spend days', async () => {
     await pg.exec(
         "insert into transactions(id,date,account_id,amount,category_id) values ('old','2028-01-15','bank',-50000,'food')"
     )
@@ -646,10 +607,6 @@ test('refund-only periods report a credit and exclude it from copy income and sp
     expect(current.rate).toBeNull()
     expect((await plan()).plan.available).toBe(45000)
     expect((await totals()).incomeAmount).toBe(0)
-    setSystemTime(new Date('2028-03-02T12:00:00Z'))
-    expect(
-        (await (await transactions.request('/last-month-income')).json()).data
-    ).toHaveLength(0)
 })
 
 const automation = (await import('../app/api/[[...route]]/automation')).default
