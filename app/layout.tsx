@@ -5,7 +5,6 @@ import { OfflineSession } from '@/features/offline/offline-session'
 import { ClerkProvider } from '@clerk/nextjs'
 import { SerwistProvider } from '@serwist/turbopack/react'
 import { QueryProviders } from '@/providers/query-provider'
-import { SheetProvider } from '@/providers/sheet-provider'
 import './globals.css'
 import { RecoverStart } from '@/components/recover-start'
 import { Toaster } from '@/components/ui/sonner'
@@ -58,7 +57,6 @@ const RootLayout = ({ children }: Readonly<PropsWithChildren>) => {
                                 disableTransitionOnChange
                             >
                                 <OfflineSession />
-                                <SheetProvider />
                                 <Toaster richColors position="top-center" />
                                 {children}
                             </ThemeProvider>

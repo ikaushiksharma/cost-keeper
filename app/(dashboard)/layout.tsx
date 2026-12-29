@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { Header } from '@/components/header'
 import { MobileNavigation } from '@/components/navigation'
 import { PageHeader } from '@/components/page-header'
+import { SheetProvider } from '@/providers/sheet-provider'
 
 const DashboardLayout = ({ children }: PropsWithChildren) => {
     return (
@@ -18,6 +19,7 @@ const DashboardLayout = ({ children }: PropsWithChildren) => {
                 </Suspense>
             </main>
             <MobileNavigation />
+            <SheetProvider />
         </>
     )
 }
