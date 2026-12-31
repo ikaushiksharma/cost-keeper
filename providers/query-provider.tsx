@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { type PropsWithChildren, useEffect } from 'react'
 
+import { forgetAnswers } from '@/features/offline/forget-answers'
 import { getState, subscribe } from '@/features/offline/store'
 
 function makeQueryClient() {
@@ -38,8 +39,7 @@ function useFreshAnswers(queryClient: QueryClient) {
             const next = getState()
             const wasSomeoneElse = person && person.id !== next.person?.id
             person = next.person
-            // Nobody sees what the last person had on the screen.
-            if (wasSomeoneElse) void queryClient.resetQueries()
+            if (wasSomeoneElse) void forgetAnswers(queryClient)
             if (next.book === book) return
             book = next.book
             void queryClient.invalidateQueries({

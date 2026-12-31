@@ -1,18 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { InferRequestType } from 'hono'
+import type { InferRequestType, InferResponseType } from 'hono'
 import { toast } from 'sonner'
 
 import { ensureOk } from '@/lib/api-error'
+import { useAnswerNow } from '@/features/offline/use-answer-now'
 import { client } from '@/lib/hono'
+
+type Answer = InferResponseType<typeof client.api.planning.$get, 200>
 
 export function usePlan(
     query: InferRequestType<typeof client.api.planning.$get>['query'] = {},
     enabled = true
 ) {
+    const answerNow = useAnswerNow()
     return useQuery({
         queryKey: ['summary', 'plan', query],
         enabled,
         refetchInterval: 300000,
+        initialData: () =>
+            enabled ? answerNow<Answer>('/planning', query)?.data : undefined,
         queryFn: async () => {
             const response = await client.api.planning.$get({ query })
             if (!response.ok) throw Error('Plan unavailable')

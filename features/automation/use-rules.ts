@@ -1,21 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InferResponseType } from 'hono'
 import { toast } from 'sonner'
 
 import { ensureOk } from '@/lib/api-error'
 import type { Rule } from '@/lib/automation'
+import { useAnswerNow } from '@/features/offline/use-answer-now'
 import { client } from '@/lib/hono'
 
 const queryKey = ['merchant-rules']
 
-export const useRules = () =>
-    useQuery({
+type Rules = InferResponseType<typeof client.api.automation.rules.$get, 200>
+
+export function useRules() {
+    const answerNow = useAnswerNow()
+    return useQuery({
         queryKey,
+        initialData: () => answerNow<Rules>('/automation/rules')?.data,
         queryFn: async () => {
             const response = await client.api.automation.rules.$get()
             if (!response.ok) throw Error('Rules unavailable.')
             return (await response.json()).data
         },
     })
+}
 
 export function useSaveRule() {
     const cache = useQueryClient()
