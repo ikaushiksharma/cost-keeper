@@ -120,6 +120,7 @@ try {
                     days: 18,
                     reserved: 15000,
                     goals: 0,
+                    toSave: 0,
                     forecast: 170000,
                     daily: 166,
                     available: 3000,
@@ -245,6 +246,9 @@ try {
     console.log('Dashboard error and retry passed')
 
     await page.getByRole('heading', { name: /Safe to spend/ }).waitFor()
+    const budget = page.getByRole('heading', { name: 'Budget left' })
+    await budget.waitFor()
+    await page.getByText(/82\.00 spent of/).waitFor()
     await page.getByText('Market').waitFor()
     assert.match(
         await page.getByRole('link', { name: /Food/ }).getAttribute('href'),

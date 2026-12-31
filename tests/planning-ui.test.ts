@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { dayOf, dueLabel, shortDay } from '@/lib/days'
-import { monthlyAmount, repeatLabel } from '@/lib/planning'
+import { monthlyAmount, repeatLabel, stillToSave } from '@/lib/planning'
 import { niceScale, periodBefore, spendingSteps } from '@/lib/reports'
 
 test('labels days relative to today', () => {
@@ -47,4 +47,26 @@ test('spreads spending days over four tints despite one huge day', () => {
 test('axis starts at zero and covers the highest value', () => {
     expect(niceScale(98_000_000)).toEqual([0, 50_000_000, 100_000_000])
     expect(niceScale(0).length).toBeGreaterThan(1)
+})
+
+test('a goal sets aside its share of the month until that is in, or the goal is met', () => {
+    const goal = {
+        startsOn: '2027-01-01',
+        endsOn: '2027-12-31',
+        targetAmount: 365_000_000,
+        carryIn: 0,
+        before: 0,
+        during: 0,
+    }
+    const left = (change: Partial<typeof goal>, month = '2027-01') =>
+        stillToSave([{ ...goal, ...change }], month)
+    expect(left({})).toBe(31_000_000)
+    expect(left({ during: 10_000_000 })).toBe(21_000_000)
+    expect(left({ during: 40_000_000 })).toBe(0)
+    // Ten thousand short of the target, so that is all February needs.
+    expect(left({ before: 355_000_000 }, '2027-02')).toBe(10_000_000)
+    expect(left({ before: 365_000_000 }, '2027-02')).toBe(0)
+    expect(left({ carryIn: -365_000_000 })).toBe(0)
+    expect(left({}, '2028-01')).toBe(0)
+    expect(stillToSave([], '2027-01')).toBe(0)
 })

@@ -489,7 +489,12 @@ test('goal withdrawals reduce progress, linked accounts receive savings and allo
     expect(goal.periods[0].done).toBe(15000)
     expect(await balances()).toEqual({ bank: -23000, hidden: 15000 })
     expect((await totals()).expensesAmount).toBe(-8000)
-    expect((await plan()).plan.available).toBe(-23000)
+    // The goal wants 100000 this month, and what it still needs is set aside.
+    expect((await plan()).plan).toMatchObject({
+        goals: 15000,
+        toSave: 85000,
+        available: -108000,
+    })
     expect((await overview()).current.spent).toBe(8000)
 })
 test('monthly and annual comparisons use elapsed periods in IST and full past months', async () => {

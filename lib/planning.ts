@@ -7,6 +7,7 @@ import {
     endOfMonth,
 } from 'date-fns'
 import type { schedules } from '@/db/schema'
+import { bucketOf, plannedIn } from './goal-stats'
 
 export type Schedule = typeof schedules.$inferSelect
 const iso = (date: Date) => format(date, 'yyyy-MM-dd')
@@ -39,6 +40,34 @@ export function occurrences(s: Schedule, through: string) {
     return dates
 }
 
+// A period of a goal you save or pay toward, with what went in before this
+// month and during it.
+export type GoalShare = {
+    startsOn: string
+    endsOn: string
+    targetAmount: number
+    carryIn: number
+    before: number
+    during: number
+}
+
+// What this month's share of those goals still needs, in whole rupees. The
+// share is the one Goals calls "Planned this month", or less when less is left.
+export function stillToSave(shares: GoalShare[], month: string) {
+    const bucket = bucketOf(parseISO(`${month}-01`), 'month')
+    return shares.reduce((total, share) => {
+        const { targetAmount, carryIn, before, during } = share
+        const period = {
+            startsOn: parseISO(share.startsOn),
+            endsOn: parseISO(share.endsOn),
+            targetAmount,
+        }
+        const left = Math.max(0, targetAmount + carryIn - before)
+        const planned = Math.min(plannedIn([period], bucket), left)
+        return total + Math.round(Math.max(0, planned - during) / 1000) * 1000
+    }, 0)
+}
+
 type Activity = {
     day: string
     amount: number
@@ -50,7 +79,8 @@ type Activity = {
 export function calculatePlan(
     rows: Activity[],
     rules: Schedule[],
-    today: string
+    today: string,
+    toSave = 0
 ) {
     const end = monthEnd(today.slice(0, 7))
     const elapsed = Number(today.slice(-2))
@@ -85,7 +115,7 @@ export function calculatePlan(
         )
         .sort((a, b) => a.day.localeCompare(b.day))
     for (const item of upcoming) if (item.amount < 0) reserved -= item.amount
-    const available = income - spent - goals - reserved
+    const available = income - spent - goals - toSave - reserved
     const forecast =
         spent +
         reserved +
@@ -94,6 +124,7 @@ export function calculatePlan(
         income,
         spent,
         goals,
+        toSave,
         reserved,
         available,
         days,

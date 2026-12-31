@@ -5,11 +5,9 @@ import { MoreHorizontal, PiggyBank, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { CategoryIcon } from '@/components/category-icon'
 import { EmptyState } from '@/components/empty-state'
 import { ListCard } from '@/components/list-card'
 import { LoadError } from '@/components/load-error'
-import { Meter } from '@/components/meter'
 import { MonthPicker } from '@/components/month-picker'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,10 +17,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useGetCategories } from '@/features/categories/api/use-get-categories'
-import { monthEnd } from '@/lib/planning'
-import { cn, money } from '@/lib/utils'
-import { BudgetDialog, spentOn } from './budget-dialog'
+import { BudgetDialog } from './budget-dialog'
+import { LimitRow, monthElapsed, useLimits } from './limits'
 import { type Plan, usePlan, useSavePlan } from './use-plan'
 
 type Limit = Plan['limits'][number]
@@ -37,16 +33,12 @@ export function Budgets({
     const [month, setMonth] = useState(current.month)
     // null picks a new category, undefined keeps the dialog closed.
     const [editing, setEditing] = useState<Limit | null>()
-    const categories = useGetCategories()
     const save = useSavePlan()
     const isCurrent = month === current.month
     const other = usePlan({ month }, !isCurrent)
     const data = isCurrent ? current : other.data
 
-    const day = Number(current.now.slice(-2))
-    const elapsed = isCurrent
-        ? day / Number(monthEnd(month).slice(-2))
-        : undefined
+    const elapsed = isCurrent ? monthElapsed(current) : undefined
     const previous = format(addMonths(parseISO(`${month}-01`), -1), 'MMMM')
 
     const copy = (roll: boolean) =>
@@ -75,27 +67,7 @@ export function Budgets({
         )
     }
 
-    const rows = data?.limits
-        .map((limit) => {
-            const category = categories.data?.find(
-                (c) => c.id === limit.categoryId
-            )
-            const used = spentOn(data, limit.categoryId)
-            return {
-                limit,
-                category,
-                used,
-                ratio: used / limit.amount,
-                name: limit.categoryId
-                    ? (category?.name ?? 'Category')
-                    : 'All spending',
-            }
-        })
-        .sort(
-            (a, b) =>
-                Number(!!a.limit.categoryId) - Number(!!b.limit.categoryId) ||
-                b.ratio - a.ratio
-        )
+    const rows = useLimits(data)
 
     return (
         <>
@@ -188,95 +160,42 @@ export function Budgets({
                     />
                 ) : (
                     <ul className="divide-y">
-                        {rows.map(({ limit, category, used, ratio, name }) => {
-                            const over = used > limit.amount
-                            const fast =
-                                !over && !!elapsed && ratio > elapsed + 0.03
-                            return (
-                                <li
-                                    key={limit.id}
-                                    className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
-                                >
-                                    <CategoryIcon
-                                        {...category}
-                                        name={name}
-                                        icon={
-                                            limit.categoryId
-                                                ? category?.icon || undefined
-                                                : '💰'
-                                        }
-                                    />
-                                    <div className="min-w-0 flex-1 space-y-2">
-                                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                                            <span className="text-sm font-medium [overflow-wrap:anywhere]">
-                                                {name}
-                                            </span>
-                                            <span className="font-mono text-sm tabular-nums">
-                                                {money(used)}{' '}
-                                                <span className="text-muted-foreground">
-                                                    of {money(limit.amount)}
-                                                </span>
-                                            </span>
-                                        </div>
-                                        <Meter
-                                            label={`${name} budget used`}
-                                            ratio={ratio}
-                                            pace={elapsed}
-                                            fill={
-                                                over
-                                                    ? 'bg-expense'
-                                                    : 'bg-foreground'
-                                            }
-                                        />
-                                        <p
-                                            className={cn(
-                                                'flex justify-between gap-3 text-xs text-muted-foreground',
-                                                over && 'text-expense'
-                                            )}
+                        {rows.map((row) => (
+                            <LimitRow
+                                key={row.limit.id}
+                                row={row}
+                                elapsed={elapsed}
+                            >
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            className="size-8 shrink-0 p-0"
+                                            aria-label={`Actions for ${row.name} limit`}
                                         >
-                                            <span>
-                                                {over
-                                                    ? `${money(used - limit.amount)} over`
-                                                    : `${money(limit.amount - used)} left`}
-                                                {fast &&
-                                                    ' · spending faster than planned'}
-                                            </span>
-                                            <span className="tabular-nums">
-                                                {Math.floor(ratio * 100)}% used
-                                            </span>
-                                        </p>
-                                    </div>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button
-                                                variant="ghost"
-                                                className="size-8 shrink-0 p-0"
-                                                aria-label={`Actions for ${name} limit`}
-                                            >
-                                                <MoreHorizontal className="size-4" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuItem
-                                                onSelect={() =>
-                                                    setEditing(limit)
-                                                }
-                                            >
-                                                Change limit
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-                                                onSelect={() =>
-                                                    remove(limit, name)
-                                                }
-                                            >
-                                                Remove limit
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </li>
-                            )
-                        })}
+                                            <MoreHorizontal className="size-4" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                            onSelect={() =>
+                                                setEditing(row.limit)
+                                            }
+                                        >
+                                            Change limit
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                            onSelect={() =>
+                                                remove(row.limit, row.name)
+                                            }
+                                        >
+                                            Remove limit
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </LimitRow>
+                        ))}
                     </ul>
                 )}
                 {!!rows?.length && isCurrent && (

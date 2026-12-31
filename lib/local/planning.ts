@@ -1,10 +1,12 @@
 import { today } from '@/lib/days'
 import {
     calculatePlan,
+    type GoalShare,
     monthEnd,
     nextDue,
     occurrences,
     type Schedule,
+    stillToSave,
 } from '@/lib/planning'
 import type { planningRequest } from '@/lib/requests'
 import { type Book, byId, classify, dayFor, newTransaction } from './book'
@@ -61,10 +63,51 @@ export function readPlan(book: Book, query: Query) {
         plan: calculatePlan(
             rows,
             isCurrent ? rules.map(({ rule }) => rule) : [],
-            isCurrent ? now : monthEnd(month)
+            isCurrent ? now : monthEnd(month),
+            isCurrent ? stillToSave(goalShares(book, query, month), month) : 0
         ),
         automationConfigured: book.automation,
     }
+}
+
+// The same goals as lib/load-plan.ts, which has them in SQL.
+function goalShares(book: Book, query: Query, month: string): GoalShare[] {
+    const accounts = byId(book.accounts)
+    const goals = byId(
+        book.goals.filter(
+            (goal) =>
+                goal.status === 'active' &&
+                goal.kind !== 'allowance' &&
+                (!query.accountId || goal.accountId === query.accountId) &&
+                !(
+                    query.home &&
+                    goal.accountId &&
+                    accounts.get(goal.accountId)?.excludeFromHome
+                )
+        )
+    )
+    return book.goalPeriods
+        .filter(
+            (period) =>
+                goals.has(period.goalId) &&
+                period.startsOn <= monthEnd(month) &&
+                period.endsOn >= `${month}-01`
+        )
+        .map((period) => {
+            const saved = { before: 0, during: 0 }
+            for (const t of book.transactions) {
+                const day = dayFor(t)
+                if (
+                    t.goalId === period.goalId &&
+                    t.goalRole === 'contribution' &&
+                    day >= period.startsOn &&
+                    day <= period.endsOn &&
+                    day <= monthEnd(month)
+                )
+                    saved[day < `${month}-01` ? 'before' : 'during'] -= t.amount
+            }
+            return { ...period, ...saved }
+        })
 }
 
 export function changePlan(

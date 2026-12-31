@@ -10,13 +10,27 @@ import { monthEnd } from '@/lib/planning'
 import { cn, money } from '@/lib/utils'
 import type { Plan } from './use-plan'
 
+// Before the month's income is in, nothing is safe to spend. A minus there would
+// read as a debt.
+const safeToSpend = ({ income, available }: Plan['plan']) =>
+    income > 0 ? available : 0
+
 // Where this month's income goes, as one bar: gone, promised, and still yours.
 function Split({ plan }: { plan: Plan['plan'] }) {
     const parts = [
         { label: 'Spent', value: plan.spent, fill: 'bg-foreground' },
-        { label: 'Goals', value: plan.goals, fill: 'bg-chart-4' },
+        {
+            label: 'Goals',
+            value: plan.goals + plan.toSave,
+            fill: 'bg-chart-4',
+            note: plan.toSave > 0 && (
+                <>
+                    <Money value={plan.toSave} /> still to add
+                </>
+            ),
+        },
         { label: 'Bills to come', value: plan.reserved, fill: 'bg-chart-3' },
-        { label: 'Safe to spend', value: plan.available, fill: 'bg-brand' },
+        { label: 'Safe to spend', value: safeToSpend(plan), fill: 'bg-brand' },
     ]
     return (
         <div className="space-y-4">
@@ -55,6 +69,11 @@ function Split({ plan }: { plan: Plan['plan'] }) {
                                 }
                             />
                         </dd>
+                        {part.note && (
+                            <dd className="text-xs text-muted-foreground">
+                                {part.note}
+                            </dd>
+                        )}
                     </div>
                 ))}
             </dl>
@@ -106,7 +125,7 @@ export function Outlook({
                     </p>
                 </div>
                 <div className="mt-3 text-4xl">
-                    <MoneyCounter value={plan.available} />
+                    <MoneyCounter value={safeToSpend(plan)} />
                 </div>
                 <p className="mt-1.5 text-sm text-muted-foreground">
                     {plan.available > 0 ? (
@@ -119,7 +138,11 @@ export function Outlook({
                             a day
                         </>
                     ) : plan.available < 0 ? (
-                        'Spending and upcoming bills are more than this month’s income.'
+                        plan.income > 0 ? (
+                            'Spending, goals and bills come to more than this month’s income.'
+                        ) : (
+                            'No income recorded this month yet. Add it to see what is left.'
+                        )
                     ) : (
                         'Record income to see what is left after your bills.'
                     )}
@@ -130,10 +153,11 @@ export function Outlook({
             <Disclosure summary="How this is worked out">
                 <p className="max-w-[70ch] text-muted-foreground">
                     Income received ({money(plan.income)}) less what you have
-                    spent, put toward goals and still have to pay by month end,
-                    including late bills. Income you expect but haven’t received
-                    isn’t counted. The forecast adds those bills to your average
-                    daily spending so far.
+                    spent, this month’s share of what you are saving and paying
+                    off, and what you still have to pay by month end, including
+                    late bills. Income you expect but haven’t received isn’t
+                    counted. The forecast adds those bills to your average daily
+                    spending so far.
                 </p>
             </Disclosure>
         </Card>

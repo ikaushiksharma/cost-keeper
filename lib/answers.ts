@@ -138,7 +138,7 @@ export async function answer(
     if (metric === 'available' || metric === 'due') {
         const { plan: p } = await loadPlan(user, now)
         return metric === 'available'
-            ? `Safe to spend this month · ${money(p.available)}\nPer day · ${money(p.daily)}\nReserved · ${money(p.reserved)}`
+            ? `Safe to spend this month · ${money(p.available)}\nPer day · ${money(p.daily)}\nBills to come · ${money(p.reserved)}\nStill to put into goals · ${money(p.toSave)}`
             : 'Due through month end\n' +
                   (p.upcoming
                       .slice(0, 15)
